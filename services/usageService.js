@@ -5,6 +5,9 @@ import { isCurrentMonth } from '../js/format.js';
 import { getItem, loadCatalog } from './inventoryService.js';
 import { getFullList, hkpPost, relationId } from './hkpApi.js';
 
+const SOURCE_RESERVATION = '預借借出';
+const SOURCE_MANUAL = '手動登記';
+
 let cache = [];
 let usageInFlight = false;
 
@@ -12,17 +15,40 @@ export function clearUsageCache() {
   cache = [];
 }
 
+function inferSource(row) {
+  const explicit = String(row.source || '').trim();
+  if (explicit) return explicit;
+  if (relationId(row.reservation) || row.reservation) return SOURCE_RESERVATION;
+  const note = String(row.note || '');
+  if (note.includes(SOURCE_RESERVATION) || note.includes('reservation:')) return SOURCE_RESERVATION;
+  return SOURCE_MANUAL;
+}
+
+function requestNoFromRow(row) {
+  const expanded = row.expand?.reservation?.request_no;
+  if (expanded) return expanded;
+  const note = String(row.note || '');
+  const m = note.match(/(?:預借借出|reservation:)\s*([A-Za-z0-9_-]+)/);
+  return m ? m[1] : '';
+}
+
 export function mapUsage(row, item) {
   const assetId = relationId(row.asset) || row.asset_id;
+  const propertyId = item?.propertyId || row.property_id || '';
+  const propertyName = item?.name || row.property_name || '';
   return {
     id: row.id,
-    propertyId: item?.propertyId || row.property_id,
+    propertyId,
+    propertyName,
     assetId,
     userName: row.user_name,
     department: row.department,
     usedAt: row.used_at,
     purpose: row.purpose,
     note: row.note || '',
+    source: inferSource(row),
+    requestNo: requestNoFromRow(row),
+    reservationId: relationId(row.reservation) || '',
     loanId: relationId(row.loan) || row.loan_id
   };
 }
@@ -32,7 +58,15 @@ export async function loadUsage() {
     cache = demoUsage().map((row) => mapUsage(row, getItem(relationId(row.asset))));
     return cache;
   }
-  const rows = await getFullList(PB.usage, { sort: '-used_at' });
+  let rows;
+  try {
+    rows = await getFullList(PB.usage, {
+      sort: '-used_at',
+      expand: 'reservation'
+    });
+  } catch {
+    rows = await getFullList(PB.usage, { sort: '-used_at' });
+  }
   cache = (rows || []).map((row) => mapUsage(row, getItem(relationId(row.asset))));
   return cache;
 }

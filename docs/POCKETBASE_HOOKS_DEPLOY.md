@@ -98,6 +98,7 @@ curl -sS -X POST http://127.0.0.1:8090/api/hkp/public/lookup \
 - 不寫入任何管理員密碼、token、密鑰
 - 日誌只記 requestNumber／assetId／staffId／HTTP status，不記姓名、電話、驗證碼
 - 確認借出在 `$app.runInTransaction` 內完成：狀態 → borrow_record → asset checked_out → usage（同一 note 防重）
+- Phase-2 預借確認借出：`POST /api/hkp/staff/reservation-checkout`（`hkp_reservations`）同一交易寫入 usage（`reservation` 唯一）與 `usage_count +1`
 - 歸還確認只允許 `return_pending → returned`
 - 預借審核只允許 `pending → approved|rejected`
 - 公開查詢／取消／歸還有 IP 視窗 rate limit（約 10 分鐘 8 次失敗）

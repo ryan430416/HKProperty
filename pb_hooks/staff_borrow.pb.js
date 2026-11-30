@@ -212,3 +212,133 @@ routerAdd('POST', '/api/hkp/staff/reservation-review', function (e) {
     throw err;
   }
 }, $apis.requireAuth('hkp_staff_users'));
+
+/**
+ * Phase-2 desk checkout for hkp_reservations.
+ * Writes reservation status + usage record + asset usage_count in one transaction.
+ * Dedupes by hkp_usage_records.reservation (unique). Never counts approve/reject/cancel.
+ */
+routerAdd('POST', '/api/hkp/staff/reservation-checkout', function (e) {
+  var h = require(__hooks + '/hkp_shared.js');
+  try {
+    var auth = h.requireStaff(e);
+    var body = h.publicBody(e);
+    var key = h.clean(body.id || body.requestNo);
+    if (!key) throw new BadRequestError('缺少預借單編號');
+
+    var result = $app.runInTransaction(function (txApp) {
+      var row = null;
+      try {
+        row = txApp.findRecordById('hkp_reservations', key);
+      } catch (err) {
+        row = null;
+      }
+      if (!row) {
+        var byNo = txApp.findRecordsByFilter(
+          'hkp_reservations',
+          'request_no = {:n}',
+          '',
+          1,
+          0,
+          { n: key }
+        );
+        if (!byNo.length) throw new BadRequestError('找不到預借單');
+        row = byNo[0];
+      }
+
+      var status = String(row.get('status') || '');
+      var alreadyOut = status === 'checked_out' || status === 'return_requested' || status === 'overdue';
+      var usageRows = txApp.findRecordsByFilter(
+        'hkp_usage_records',
+        'reservation = {:id}',
+        '',
+        1,
+        0,
+        { id: row.id }
+      );
+      var existingUsage = usageRows.length ? usageRows[0] : null;
+
+      if (alreadyOut && existingUsage) {
+        return {
+          ok: true,
+          id: row.id,
+          status: status,
+          usageId: existingUsage.id,
+          idempotent: true,
+          repaired: false
+        };
+      }
+
+      if (!alreadyOut && status !== 'approved') {
+        throw new BadRequestError('不允許的狀態轉換：' + status + ' → checked_out');
+      }
+
+      var assetId = row.get('asset');
+      if (!assetId) throw new BadRequestError('預借單缺少財產');
+      var asset = txApp.findRecordById('hkp_assets', assetId);
+      var now = new Date().toISOString();
+      var repaired = false;
+      var usageId = existingUsage ? existingUsage.id : '';
+
+      if (!existingUsage) {
+        var usageCol = txApp.findCollectionByNameOrId('hkp_usage_records');
+        var usage = new Record(usageCol);
+        usage.set('asset', assetId);
+        usage.set('reservation', row.id);
+        usage.set('user_name', row.get('borrower_name'));
+        usage.set('department', row.get('borrower_unit'));
+        usage.set('purpose', row.get('purpose') || '預借借出');
+        usage.set('used_at', alreadyOut && row.get('checked_out_at') ? row.get('checked_out_at') : now);
+        usage.set('property_id', asset.get('property_id') || '');
+        usage.set('property_name', asset.get('name') || '');
+        usage.set('source', '預借借出');
+        usage.set('note', '預借借出 ' + String(row.get('request_no') || row.id));
+        txApp.save(usage);
+        usageId = usage.id;
+
+        asset.set('usage_count', Number(asset.get('usage_count') || 0) + 1);
+        repaired = alreadyOut;
+      }
+
+      if (String(asset.get('availability_status') || '') !== 'checked_out') {
+        asset.set('availability_status', 'checked_out');
+      }
+      txApp.save(asset);
+
+      if (!alreadyOut || status === 'approved') {
+        row.set('status', 'checked_out');
+        if (!row.get('checked_out_at')) row.set('checked_out_at', now);
+        row.set('handled_by', auth.id);
+        row.set('condition_out', h.clean(body.condition) || row.get('condition_out') || '');
+        if (body.idempotencyKey) row.set('idempotency_key', h.clean(body.idempotencyKey));
+        txApp.save(row);
+        status = 'checked_out';
+      } else if (alreadyOut && !existingUsage) {
+        // Keep existing checked_out/return_requested/overdue; only fill missing usage.
+        txApp.save(row);
+      }
+
+      return {
+        ok: true,
+        id: row.id,
+        status: status,
+        usageId: usageId,
+        idempotent: !!existingUsage && alreadyOut,
+        repaired: repaired
+      };
+    });
+
+    h.safeLog('staff_reservation_checkout_ok', {
+      reservationId: result.id,
+      usageId: result.usageId,
+      idempotent: result.idempotent,
+      repaired: result.repaired,
+      staffId: auth.id
+    });
+    return e.json(200, result);
+  } catch (err) {
+    var h2 = require(__hooks + '/hkp_shared.js');
+    h2.safeLog('staff_reservation_checkout_error', { status: err && err.status ? err.status : 500 });
+    throw err;
+  }
+}, $apis.requireAuth('hkp_staff_users'));
