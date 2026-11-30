@@ -845,14 +845,18 @@ function renderUsagePage() {
   state.usagePage = data.page;
   $('usageList').innerHTML = data.rows.length
     ? data.rows.map((log) => {
-      const item = getItem(log.propertyId);
+      const item = getItem(log.propertyId) || getItem(log.assetId);
+      const name = item?.name || log.propertyName || '財產';
+      const propertyId = item?.propertyId || log.propertyId || '';
+      const source = log.source || '';
+      const requestNo = log.requestNo || '';
       return `<div class="log-item">
         <div>
-          <strong>${esc(item?.name || '財產')} · ${esc(log.propertyId)}</strong>
-          <div class="muted">${esc(log.userName)}／${esc(log.department)} · ${esc(formatDateTime(log.usedAt))}</div>
+          <strong>${esc(name)} · ${esc(propertyId)}</strong>
+          <div class="muted">${esc(log.userName)}／${esc(log.department)} · ${esc(formatDateTime(log.usedAt))}${source ? ` · ${esc(source)}` : ''}${requestNo ? ` · ${esc(requestNo)}` : ''}</div>
           <div>${esc(log.purpose)}</div>
         </div>
-        <button type="button" class="link-btn" data-open-item="${esc(log.propertyId)}">查看財產</button>
+        <button type="button" class="link-btn" data-open-item="${esc(propertyId || log.assetId)}">查看財產</button>
       </div>`;
     }).join('')
     : '<div class="empty">尚無使用紀錄</div>';
@@ -1242,8 +1246,8 @@ function renderHistory() {
   const id = state.historyId;
   if (state.historyTab === 'usage') {
     $('historyBody').innerHTML = historyListHTML(listUsage(id), '尚無使用紀錄', (log) => `
-      <strong>${esc(formatDateTime(log.usedAt))}</strong>
-      <div>${esc(log.userName)}／${esc(log.department)}</div>
+      <strong>${esc(formatDateTime(log.usedAt))}${log.source ? ` · ${esc(log.source)}` : ''}</strong>
+      <div>${esc(log.userName)}／${esc(log.department)}${log.requestNo ? ` · ${esc(log.requestNo)}` : ''}</div>
       <div>${esc(log.purpose)}${log.note ? ` · ${esc(log.note)}` : ''}</div>
     `);
     return;
@@ -2145,12 +2149,15 @@ function bindEvents() {
           condition: '現場核對正常',
           idempotencyKey: checkout.dataset.v2Checkout
         });
+        await Promise.all([loadCatalog(), loadUsage()]);
+        if (state.view === 'usage') renderUsagePage();
       } else if (returnReq) {
         await staffReturn(token, returnReq.dataset.v2ReturnReq, { action: 'request' });
       } else if (ret) {
         const condition = window.prompt('歸還物品狀況（必填）', '正常') || '';
         if (!condition.trim()) return;
         await staffReturn(token, ret.dataset.v2Return, { action: 'confirm', condition });
+        await loadCatalog();
       } else if (reset) {
         await requestStaffPasswordReset(reset.dataset.resetUser);
         toast('已送出重設密碼');
