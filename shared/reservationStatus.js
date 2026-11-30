@@ -16,7 +16,7 @@ export const RESERVATION_STATUS = Object.freeze({
 
 export const RESERVATION_STATUS_LABEL = Object.freeze({
   pending: '等待確認',
-  approved: '已核准',
+  approved: '已核准／待借出',
   checked_out: '已借出',
   return_requested: '待確認歸還',
   returned: '已歸還',

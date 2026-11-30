@@ -926,6 +926,13 @@ function staffToken() {
   }
 }
 
+function setDeskKind(kind) {
+  state.deskKind = kind || 'pending';
+  document.querySelectorAll('#deskFilters [data-desk]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.desk === state.deskKind);
+  });
+}
+
 async function renderStaffDesk() {
   const list = $('deskList');
   if (!list) return;
@@ -938,34 +945,42 @@ async function renderStaffDesk() {
     list.innerHTML = '<div class="empty">請重新登入</div>';
     return;
   }
+  const kind = state.deskKind || 'pending';
+  setDeskKind(kind);
   try {
-    const kind = state.deskKind || 'pending';
     if (kind === 'overview') {
       const all = await staffListReservations(token, '');
       const items = all.items || [];
       const counts = {
-        pending: items.filter((r) => r.status === 'pending').length,
-        approved: items.filter((r) => r.status === 'approved').length,
-        checked_out: items.filter((r) => r.status === 'checked_out' || r.status === 'overdue').length,
-        return_requested: items.filter((r) => r.status === 'return_requested').length
+        pending: items.filter((r) => r.status === RESERVATION_STATUS.PENDING).length,
+        approved: items.filter((r) => r.status === RESERVATION_STATUS.APPROVED).length,
+        checked_out: items.filter((r) => r.status === RESERVATION_STATUS.CHECKED_OUT || r.status === RESERVATION_STATUS.OVERDUE).length,
+        return_requested: items.filter((r) => r.status === RESERVATION_STATUS.RETURN_REQUESTED).length
       };
       list.innerHTML = `
         <div class="desk-overview">
           <p>待確認預借：<strong>${counts.pending}</strong></p>
-          <p>已核准：<strong>${counts.approved}</strong></p>
+          <p>已核准／待借出：<strong>${counts.approved}</strong></p>
           <p>借用中／逾期：<strong>${counts.checked_out}</strong></p>
           <p>待確認歸還：<strong>${counts.return_requested}</strong></p>
         </div>`;
       return;
     }
+    // approved = 待借出；checked_out 需含 overdue，故拉全量再篩
     const status = kind === 'checked_out' ? '' : kind;
     const payload = await staffListReservations(token, status);
     let rows = payload.items || [];
-    if (kind === 'checked_out') {
-      rows = rows.filter((r) => r.status === 'checked_out' || r.status === 'overdue');
+    if (kind === RESERVATION_STATUS.APPROVED) {
+      rows = rows.filter((r) => r.status === RESERVATION_STATUS.APPROVED);
+    } else if (kind === 'checked_out') {
+      rows = rows.filter((r) => r.status === RESERVATION_STATUS.CHECKED_OUT || r.status === RESERVATION_STATUS.OVERDUE);
+    } else if (kind === RESERVATION_STATUS.PENDING) {
+      rows = rows.filter((r) => r.status === RESERVATION_STATUS.PENDING);
+    } else if (kind === RESERVATION_STATUS.RETURN_REQUESTED) {
+      rows = rows.filter((r) => r.status === RESERVATION_STATUS.RETURN_REQUESTED);
     }
     list.innerHTML = rows.length ? rows.map((row) => {
-      const overdue = row.status === 'overdue' || (row.status === 'checked_out' && row.expectedReturnDate && new Date(row.expectedReturnDate) < new Date());
+      const overdue = row.status === RESERVATION_STATUS.OVERDUE || (row.status === RESERVATION_STATUS.CHECKED_OUT && row.expectedReturnDate && new Date(row.expectedReturnDate) < new Date());
       return `<article class="desk-item ${overdue ? 'overdue' : ''}">
         <strong>${esc(row.requestNo)} · ${esc(row.assetName || '財產')} ${esc(row.propertyId || '')}</strong>
         <div>${esc(row.borrowerUnit)} ${esc(row.borrowerName)} · ${esc(row.phoneMasked)} · ${esc(row.statusLabel)}${overdue ? ' · 已逾期' : ''}</div>
@@ -2126,7 +2141,7 @@ function bindEvents() {
   $('deskFilters')?.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-desk]');
     if (!btn) return;
-    state.deskKind = btn.dataset.desk;
+    setDeskKind(btn.dataset.desk);
     renderStaffDesk();
   });
   document.addEventListener('click', async (event) => {
@@ -2140,32 +2155,40 @@ function bindEvents() {
     try {
       if (approve) {
         await staffApprove(token, approve.dataset.v2Approve);
+        // 核准後切到「已核准／待借出」，重新讀清單才看得到「確認借出」
+        setDeskKind(RESERVATION_STATUS.APPROVED);
       } else if (reject) {
         const reason = window.prompt('拒絕原因', '時段不符') || '';
         if (!reason) return;
         await staffReject(token, reject.dataset.v2Reject, reason);
+        setDeskKind(RESERVATION_STATUS.PENDING);
       } else if (checkout) {
-        await staffCheckout(token, checkout.dataset.v2Checkout, {
+        const result = await staffCheckout(token, checkout.dataset.v2Checkout, {
           condition: '現場核對正常',
           idempotencyKey: checkout.dataset.v2Checkout
         });
+        if (!result?.ok) throw new Error(result?.error || '確認借出失敗');
         await Promise.all([loadCatalog(), loadUsage()]);
         if (state.view === 'usage') renderUsagePage();
+        setDeskKind('checked_out');
       } else if (returnReq) {
         await staffReturn(token, returnReq.dataset.v2ReturnReq, { action: 'request' });
+        setDeskKind(RESERVATION_STATUS.RETURN_REQUESTED);
       } else if (ret) {
         const condition = window.prompt('歸還物品狀況（必填）', '正常') || '';
         if (!condition.trim()) return;
         await staffReturn(token, ret.dataset.v2Return, { action: 'confirm', condition });
         await loadCatalog();
+        setDeskKind(RESERVATION_STATUS.RETURN_REQUESTED);
       } else if (reset) {
         await requestStaffPasswordReset(reset.dataset.resetUser);
         toast('已送出重設密碼');
         return;
       } else return;
       toast('已更新');
-      renderStaffDesk();
+      await renderStaffDesk();
     } catch (error) {
+      // 失敗只提示錯誤，不切換清單、不假裝成功，可重試
       if (approve || reject || checkout || returnReq || ret || reset) toast(error.message || '操作失敗', 'error');
     }
   });

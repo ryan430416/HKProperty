@@ -15,9 +15,14 @@ async function parse(res) {
     body = {};
   }
   if (!res.ok) {
-    const err = new Error(body.error || 'request_failed');
+    const code = body.error || 'request_failed';
+    const message = body.detail
+      || (code === 'migration_required' ? '使用紀錄尚未完成欄位遷移，無法確認借出' : '')
+      || (code === 'invalid_transition' ? '目前狀態不允許此操作' : '')
+      || code;
+    const err = new Error(message);
     err.status = res.status;
-    err.code = body.error;
+    err.code = code;
     throw err;
   }
   return body;

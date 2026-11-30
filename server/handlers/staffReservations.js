@@ -10,7 +10,8 @@ export default async function handler(req, res) {
     const url = new URL(req.url, 'http://localhost');
     const status = String(url.searchParams.get('status') || '').trim();
     const query = {
-      expand: 'asset'
+      expand: 'asset',
+      sort: '-updated'
     };
     if (status) query.filter = `status = "${status.replace(/"/g, '')}"`;
     const rows = await client.collection('hkp_reservations').getFullList(query);
