@@ -1,0 +1,117 @@
+{
+  "audited_at": "2026-09-22T16:16:34.012Z",
+  "mode": "read_only",
+  "production_url": "https://hk-property.vercel.app",
+  "public_api_totalItems": 390,
+  "catalog": {
+    "physical_records": 393,
+    "active_not_soft_deleted": 390,
+    "soft_deleted": 3
+  },
+  "formal_assets_touched_by_smoke": [
+    {
+      "classification": "formal_390_asset",
+      "pollution_flag": "可能污染正式使用次數",
+      "source": "phase3a-prod-smoke successful run (exports + console)",
+      "property_id": "1000344000",
+      "asset_id": "8elo2t0x2r5nt2o",
+      "still_exists": true,
+      "soft_deleted": false,
+      "availability_status": "available",
+      "enabled": true,
+      "is_active": true,
+      "is_borrowable": true,
+      "usage_count_current": 4,
+      "usage_count_smoke_before": 3,
+      "usage_count_smoke_after": 4,
+      "usage_count_delta_reported": 1,
+      "reservation_ids_all": [],
+      "reservation_ids_smoke_purpose": [],
+      "reservation_status_smoke_purpose": [],
+      "usage_record_ids_all_count": 0,
+      "usage_record_ids_smoke": [],
+      "operation_log_ids_recent": [],
+      "operation_logs_smoke_related": [],
+      "note": "Cleanup deleted reservation (+ usage rows matched by note); usage_count on asset may remain elevated."
+    },
+    {
+      "classification": "formal_390_asset",
+      "pollution_flag": "選取但流程未完成（無新增預借）",
+      "source": "phase3a-prod-smoke failed pick (asset_already_reserved; no new reservation)",
+      "property_id": "820091001",
+      "asset_id": "vx01tbsxg0g6w1c",
+      "still_exists": true,
+      "soft_deleted": false,
+      "availability_status": "available",
+      "enabled": true,
+      "is_active": true,
+      "is_borrowable": true,
+      "usage_count_current": 0,
+      "usage_count_smoke_before": null,
+      "usage_count_smoke_after": null,
+      "usage_count_delta_reported": null,
+      "reservation_ids_all": [],
+      "reservation_ids_smoke_purpose": [],
+      "reservation_status_smoke_purpose": [],
+      "usage_record_ids_all_count": 0,
+      "usage_record_ids_smoke": [],
+      "operation_log_ids_recent": [],
+      "operation_logs_smoke_related": [],
+      "note": "Create reservation failed with asset_already_reserved; no smoke reservation created."
+    }
+  ],
+  "tmp_assets_created_during_3a2_smoke": [
+    {
+      "attempted_asset_id": "q6rzxf1vxoj55cp",
+      "still_exists": false,
+      "property_id": null,
+      "soft_deleted": null,
+      "availability_status": null,
+      "usage_count": null
+    },
+    {
+      "attempted_asset_id": "unjeu75at8e5tt3",
+      "still_exists": false,
+      "property_id": null,
+      "soft_deleted": null,
+      "availability_status": null,
+      "usage_count": null
+    },
+    {
+      "attempted_asset_id": "mxwaz3alajaf4an",
+      "still_exists": false,
+      "property_id": null,
+      "soft_deleted": null,
+      "availability_status": null,
+      "usage_count": null
+    }
+  ],
+  "proposed_remediation": {
+    "status": "awaiting_user_confirmation",
+    "do_not_apply_yet": true,
+    "summary": "Successful smoke used formal property_id 1000344000 and increased usage_count 3→4; reservation/usage rows were cleaned but counter may not have been restored.",
+    "options": [
+      {
+        "id": "A_decrement_usage_count",
+        "description": "Admin-only PATCH usage_count back by 1 on property_id 1000344000 (3←4), after confirming no legitimate checkout occurred in the same window.",
+        "risk": "low if verified; wrong if a real borrow also incremented"
+      },
+      {
+        "id": "B_leave_as_is",
+        "description": "Accept +1 as known smoke artifact; document in observation log; do not mutate.",
+        "risk": "usage_count permanently off by +1 for that asset"
+      },
+      {
+        "id": "C_future_smoke_tmp_only",
+        "description": "Change prod smoke to create PROD-SMOKE-TMP-* and allow reservation only for TMP via a dedicated staff/admin smoke path OR temporarily mark TMP borrowable only inside staff checkout APIs—never via public catalog. Observation period: no deploy unless P0/P1.",
+        "risk": "requires careful design so TMP never appears in public 390"
+      }
+    ]
+  },
+  "constraints": [
+    "No PII/tokens/verification codes in this report",
+    "No deletes or updates performed",
+    "No Phase 3B",
+    "No new Production borrow smoke during observation"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "mode": "dry-run_evidence_only",
+  "property_id": "1000344000",
+  "cutover_time": "2026-09-15T16:43:00.000Z",
+  "imported_baseline_count": 3,
+  "post_cutover_usage_records": 0,
+  "current_usage_count": 4,
+  "expected_usage_count": 3,
+  "unexplained_delta": 1,
+  "evidence_source": [
+    "docs/exports/phase3a/prod-smoke-results.json → smoke.usage_plus_one detail before=3,after=4",
+    "docs/exports/phase3_observation/smoke-impact-audit.json → property_id 1000344000"
+  ],
+  "recommendation": "After 2026-09-25 owner confirmation: set usage_count 4→3 (NOT 0). Re-run live dry-run when auth recovers before apply.",
+  "eligibility": {
+    "known_baseline": true,
+    "current_usage_count_is_4": true,
+    "expected_is_3": true,
+    "unexplained_delta_is_plus_1": true,
+    "asset_available": true,
+    "no_open_reservations": true,
+    "forbid_zero_correction": true,
+    "owner_confirmation_required": true,
+    "observation_ends": "2026-09-25",
+    "may_propose_fix_4_to_3": true
+  },
+  "export": "docs/exports/phase3_observation/usage-count-reconciliation.json"
+}
