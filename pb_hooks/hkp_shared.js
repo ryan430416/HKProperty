@@ -12,6 +12,31 @@ function clean(value) {
   return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
 }
 
+function usageDateToIso(value) {
+  var raw = clean(value);
+  var calendar = raw.match(/^\d{4}-\d{2}-\d{2}/);
+  if (calendar) {
+    var noon = new Date(calendar[0] + 'T12:00:00.000Z');
+    if (!isFinite(noon.getTime()) || noon.toISOString().slice(0, 10) !== calendar[0]) return '';
+    if (raw === calendar[0]) return noon.toISOString();
+  }
+  var date = new Date(raw.replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T'));
+  return isFinite(date.getTime()) ? date.toISOString() : '';
+}
+
+function usageDateError(borrowedAt, returnedAt) {
+  if (!borrowedAt) return '請填寫有效的借用日期';
+  if (!returnedAt) return '請填寫有效的歸還日期';
+  var offset = 8 * 60 * 60 * 1000;
+  var today = new Date(Date.now() + offset).toISOString().slice(0, 10);
+  var borrowed = new Date(borrowedAt).getTime();
+  var returned = new Date(returnedAt).getTime();
+  if (new Date(borrowed + offset).toISOString().slice(0, 10) > today) return '借用日期不得晚於今天';
+  if (new Date(returned + offset).toISOString().slice(0, 10) > today) return '歸還日期不得晚於今天';
+  if (returned < borrowed) return '歸還日期不得早於借用日期';
+  return '';
+}
+
 function phoneOf(value) {
   return clean(value).replace(/\s+/g, '').replace(/分機/g, '#').replace(/＃/g, '#');
 }
@@ -145,6 +170,8 @@ function safeLog(event, detail) {
 module.exports = {
   VERIFY_FAIL: VERIFY_FAIL,
   clean: clean,
+  usageDateToIso: usageDateToIso,
+  usageDateError: usageDateError,
   phoneOf: phoneOf,
   maskPhone: maskPhone,
   publicBody: publicBody,

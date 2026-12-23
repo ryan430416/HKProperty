@@ -1,5 +1,6 @@
 import { getServiceClient } from '../pb.js';
 import { clientError, clientIp, json, methodNotAllowed, rateLimit, readJson, safeError } from '../http.js';
+import { usageDateError, usageDateToIso } from '../../shared/usageDates.js';
 
 function clean(value) {
   return String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -9,15 +10,6 @@ function dayKey(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-function toIsoDate(value) {
-  const raw = clean(value);
-  if (!raw) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return `${raw}T12:00:00.000Z`;
-  const date = new Date(raw);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toISOString();
 }
 
 function publicNumber(day) {
@@ -33,7 +25,7 @@ function loanNumber(day) {
 export default async function handler(req, res) {
   if (req.method !== 'POST') return methodNotAllowed(res);
   try {
-    rateLimit(`public-usage-log:${clientIp(req)}`, 20, 60_000);
+    rateLimit(`public-usage-log:${clientIp(req)}`, 60, 60_000);
     const body = await readJson(req);
     if (!body.privacyAck) return clientError(res, 400, 'privacy_required');
 
@@ -41,8 +33,8 @@ export default async function handler(req, res) {
     const title = clean(body.title);
     const name = clean(body.name);
     const purpose = clean(body.purpose).slice(0, 80);
-    const borrowedAt = toIsoDate(body.borrowedAt);
-    const returnedAt = toIsoDate(body.returnedAt);
+    const borrowedAt = usageDateToIso(body.borrowedAt);
+    const returnedAt = usageDateToIso(body.returnedAt);
     let borrowerNumber = clean(body.borrowerNumber);
     const note = clean(body.note);
 
@@ -50,8 +42,8 @@ export default async function handler(req, res) {
     if (!title || title.length > 40) return clientError(res, 400, 'title_required');
     if (name.length < 2 || name.length > 30) return clientError(res, 400, 'name_required');
     if (!purpose) return clientError(res, 400, 'purpose_required');
-    if (!borrowedAt || !returnedAt) return clientError(res, 400, 'dates_required');
-    if (new Date(returnedAt) < new Date(borrowedAt)) return clientError(res, 400, 'return_before_borrow');
+    const dateError = usageDateError(borrowedAt, returnedAt);
+    if (dateError) return clientError(res, 400, dateError);
     if (borrowerNumber && borrowerNumber.length < 4) return clientError(res, 400, 'borrower_number_short');
 
     const client = await getServiceClient();
@@ -133,6 +125,7 @@ export default async function handler(req, res) {
       propertyName: asset.name
     });
   } catch (error) {
+    if (error?.status === 429 && error.retryAfter) res.setHeader('Retry-After', String(error.retryAfter));
     if (error?.code) return clientError(res, error.status || 400, error.code);
     if (String(error?.message || '').includes('service_credentials')) {
       return clientError(res, 503, 'service_unavailable');

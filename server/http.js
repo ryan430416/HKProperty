@@ -45,7 +45,7 @@ const buckets = new Map();
 export function rateLimit(key, limit = 30, windowMs = 60_000) {
   const now = Date.now();
   const row = buckets.get(key) || { count: 0, reset: now + windowMs };
-  if (now > row.reset) {
+  if (now >= row.reset) {
     row.count = 0;
     row.reset = now + windowMs;
   }
@@ -54,6 +54,7 @@ export function rateLimit(key, limit = 30, windowMs = 60_000) {
   if (row.count > limit) {
     const err = new Error('rate_limited');
     err.status = 429;
+    err.retryAfter = Math.ceil((row.reset - now) / 1000);
     throw err;
   }
 }

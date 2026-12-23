@@ -18,17 +18,15 @@ routerAdd('POST', '/api/hkp/public/usage-log', function (e) {
     var purpose = h.clean(body.purpose);
     var borrowerNumber = h.clean(body.borrowerNumber || body.borrower_number);
     var note = h.clean(body.note);
-    var borrowedAt = body.borrowedAt || body.checkout_at || body.checkoutAt;
-    var returnedAt = body.returnedAt || body.returned_at;
+    var borrowedAt = h.usageDateToIso(body.borrowedAt || body.checkout_at || body.checkoutAt);
+    var returnedAt = h.usageDateToIso(body.returnedAt || body.returned_at);
 
     if (unit.length < 2 || unit.length > 50) throw new BadRequestError('請填寫單位（2–50 字）');
     if (!title || title.length > 40) throw new BadRequestError('請填寫職稱');
     if (name.length < 2 || name.length > 30) throw new BadRequestError('請填寫姓名');
     if (!purpose || purpose.length > 80) throw new BadRequestError('請填寫借用用途');
-    if (!borrowedAt || !returnedAt) throw new BadRequestError('請填寫借用與歸還日期');
-    if (new Date(returnedAt).getTime() < new Date(borrowedAt).getTime()) {
-      throw new BadRequestError('歸還日期不得早於借用日期');
-    }
+    var dateError = h.usageDateError(borrowedAt, returnedAt);
+    if (dateError) throw new BadRequestError(dateError);
     if (borrowerNumber && borrowerNumber.length < 4) {
       throw new BadRequestError('學號或教職員編號至少 4 個字元');
     }
@@ -115,3 +113,14 @@ routerAdd('POST', '/api/hkp/public/usage-log', function (e) {
     throw err;
   }
 });
+
+onRecordCreateRequest(function (e) {
+  if (!e.auth && e.record.get('checkout_operator') === '公開填報') {
+    var h = require(__hooks + '/hkp_shared.js');
+    var borrowedAt = h.usageDateToIso(e.record.getString('checkout_at'));
+    var returnedAt = h.usageDateToIso(e.record.getString('returned_at'));
+    var dateError = h.usageDateError(borrowedAt, returnedAt);
+    if (dateError) throw new BadRequestError(dateError);
+  }
+  e.next();
+}, 'hkp_loan_records');

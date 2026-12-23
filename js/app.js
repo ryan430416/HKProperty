@@ -369,6 +369,13 @@ function setView(view) {
   $('sidebarBackdrop').hidden = true;
   if (view === 'selfService' && previous !== 'selfService') showHome();
   render();
+  if (view === 'usage' && !isDemoMode()) {
+    Promise.all([loadUsage(), loadLoans()]).then(() => {
+      if (state.view === view) renderUsagePage();
+    }).catch((error) => {
+      if (state.view === view) toast(error.message || '無法載入使用紀錄', 'error');
+    });
+  }
 }
 
 function refreshFilterOptions() {

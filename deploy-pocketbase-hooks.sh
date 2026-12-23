@@ -14,6 +14,7 @@ SOURCE_HOOKS="${SOURCE_HOOKS:-}"
 HOOK_FILES=(
   "hkp_shared.js"
   "public_borrow.pb.js"
+  "public_usage_log.pb.js"
   "staff_borrow.pb.js"
 )
 

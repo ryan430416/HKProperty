@@ -1,6 +1,7 @@
 import { startCameraScan, stopCameraScan } from './scanner.js';
 import { categoryIcon } from './format.js';
 import { FEATURES } from '../shared/features.js';
+import { USAGE_DATE_MESSAGES, taipeiUsageDay } from '../shared/usageDates.js';
 import { PRIVACY_NOTICE, collapse, validateName, validatePhone, validateUnit } from '../services/privacy.js';
 import {
   cancelReservationApi,
@@ -21,8 +22,10 @@ let cameraOn = false;
 let submitting = false;
 let searchTimer = 0;
 let usageSearchTimer = 0;
+let usageSearchRequest = 0;
 let currentPage = 1;
 let usagePage = 1;
+let usageRetryAt = 0;
 const failWindow = { count: 0, at: 0 };
 
 function $(id) {
@@ -330,8 +333,8 @@ function validateUsageFormFields() {
   else if (message.includes('職稱')) setUsageFieldError('usageFillTitle', message);
   else if (message.includes('姓名')) setUsageFieldError('usageFillName', message);
   else if (message.includes('用途')) setUsageFieldError('usageFillPurpose', message);
+  else if (message.includes('歸還日期')) setUsageFieldError('usageFillReturnAt', message);
   else if (message.includes('借用日期')) setUsageFieldError('usageFillBorrowAt', message);
-  else if (message.includes('歸還')) setUsageFieldError('usageFillReturnAt', message);
   else if (message.includes('學號')) setUsageFieldError('usageFillNumber', message);
   else if (message.includes('個資')) showMessage(message, 'error');
   else showMessage(message, 'error');
@@ -398,6 +401,8 @@ function renderUsageAssets(payload) {
 }
 
 async function loadUsageAssets(page = 1) {
+  window.clearTimeout(usageSearchTimer);
+  const request = ++usageSearchRequest;
   usagePage = Math.max(1, page);
   showMessage('');
   showUsageSkeleton();
@@ -407,8 +412,10 @@ async function loadUsageAssets(page = 1) {
       page: usagePage,
       perPage: 12
     });
+    if (request !== usageSearchRequest) return;
     renderUsageAssets(payload);
   } catch (error) {
+    if (request !== usageSearchRequest) return;
     const list = $('usageFillResults');
     if (list) {
       list.innerHTML = `
@@ -424,16 +431,18 @@ async function loadUsageAssets(page = 1) {
   }
 }
 
-function openUsageSearch() {
+function showUsageSearch() {
   usageSelected = null;
   showMessage('');
   setStep('usageSearch');
-  loadUsageAssets(1);
 }
 
 function openUsageForm() {
   clearUsageFieldErrors();
   showMessage('');
+  const today = taipeiUsageDay();
+  $('usageFillBorrowAt').max = today;
+  $('usageFillReturnAt').max = today;
   if ($('usageFillPrivacyText')) $('usageFillPrivacyText').textContent = USAGE_FILL_PRIVACY;
   if (usageSelected && $('usageFillAssetBox')) {
     $('usageFillAssetBox').innerHTML = `${categoryIcon(usageSelected.name)} <span><strong class="portal-name">${esc(usageSelected.name)}</strong><br><span class="pid">${esc(usageSelected.propertyId)}</span> · ${esc(usageSelected.location || '未填位置')}</span>`;
@@ -443,6 +452,8 @@ function openUsageForm() {
 
 function scheduleUsageSearch() {
   window.clearTimeout(usageSearchTimer);
+  usageSearchRequest += 1;
+  showUsageSkeleton();
   usageSearchTimer = window.setTimeout(() => loadUsageAssets(1), 280);
 }
 
@@ -450,9 +461,12 @@ export function bindPublicPortal(onStaffLogin) {
   $('staffLoginOpen')?.addEventListener('click', onStaffLogin);
   $('portalHomeReserve')?.addEventListener('click', () => openSearch());
   $('portalHomeBorrow')?.addEventListener('click', () => openSearch());
-  $('portalHomeUsageFill')?.addEventListener('click', () => openUsageSearch());
+  $('portalHomeUsageFill')?.addEventListener('click', () => {
+    showUsageSearch();
+    loadUsageAssets(1);
+  });
   $('usageFillBackHome')?.addEventListener('click', () => { showMessage(''); setStep('home'); });
-  $('usageFillFormBack')?.addEventListener('click', () => { showMessage(''); setStep('usageSearch'); });
+  $('usageFillFormBack')?.addEventListener('click', showUsageSearch);
   $('usageFillFilterForm')?.addEventListener('submit', (event) => {
     event.preventDefault();
     loadUsageAssets(1);
@@ -465,35 +479,40 @@ export function bindPublicPortal(onStaffLogin) {
   $('usageFillForm')?.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (submitting) return;
-    if (tooManyFails()) {
-      showMessage('嘗試次數過多，請稍後再試。', 'error');
+    const remainingSeconds = Math.ceil((usageRetryAt - Date.now()) / 1000);
+    if (remainingSeconds > 0) {
+      showMessage(`送出太頻繁，請等 ${remainingSeconds} 秒後再試。`, 'error');
       return;
     }
     const payload = validateUsageFormFields();
     if (!payload) return;
+    const form = event.currentTarget;
     const btn = $('usageFillSubmit');
+    const note = $('usageFillNote')?.value || '';
+    const controls = [...form.elements].filter((control) => !control.disabled);
     submitting = true;
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = '送出中…';
-    }
+    controls.forEach((control) => { control.disabled = true; });
+    form.setAttribute('aria-busy', 'true');
+    if (btn) btn.textContent = '送出中…';
     showMessage('');
     try {
-      const result = await submitPublicUsageFill({
-        ...payload,
-        note: $('usageFillNote')?.value || ''
-      });
+      const result = await submitPublicUsageFill({ ...payload, note });
       if ($('usageDoneAsset')) {
         $('usageDoneAsset').textContent = `${result.propertyName || usageSelected?.name || ''}（${result.propertyId || usageSelected?.propertyId || ''}）`;
       }
       if ($('usageDoneNumber')) $('usageDoneNumber').textContent = result.loanNumber || '—';
-      $('usageFillForm')?.reset();
+      form.reset();
       clearUsageFieldErrors();
       usageSelected = null;
       setStep('usageDone');
     } catch (error) {
-      noteFail();
+      if (error.code === 'rate_limited') {
+        usageRetryAt = Date.now() + error.retryAfter * 1000;
+        showMessage(`送出太頻繁，請等 ${error.retryAfter} 秒後再試。`, 'error');
+        return;
+      }
       const map = {
+        ...USAGE_DATE_MESSAGES,
         service_unavailable: '公開填報服務尚未就緒，請稍後再試或洽經辦',
         asset_not_found: '找不到財產，請重新選擇',
         duplicate_entry: '已有相同財產、借用日與借用人的紀錄',
@@ -502,13 +521,12 @@ export function bindPublicPortal(onStaffLogin) {
       showMessage(map[error.code] || error.message || '送出失敗', 'error');
     } finally {
       submitting = false;
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = '送出填報';
-      }
+      controls.forEach((control) => { control.disabled = false; });
+      form.removeAttribute('aria-busy');
+      if (btn) btn.textContent = '送出填報';
     }
   });
-  $('usageDoneAgain')?.addEventListener('click', () => openUsageSearch());
+  $('usageDoneAgain')?.addEventListener('click', showUsageSearch);
   $('usageDoneHome')?.addEventListener('click', () => { showMessage(''); setStep('home'); });
   $('portalManageOpen')?.addEventListener('click', () => { showMessage(''); setStep('manage'); });
   $('portalManageBack')?.addEventListener('click', () => { showMessage(''); setStep('home'); });

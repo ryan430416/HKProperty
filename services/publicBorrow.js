@@ -55,10 +55,9 @@ export async function listGuestAssets(options = {}) {
     parts.push('(availability_status != "available" || is_borrowable = false)');
   }
   const rows = await client.collection(PB.assetsGuest).getList(page, perPage, {
-    filter: parts.join(' && '),
+    filter: client.filter(parts.join(' && '), params),
     sort: 'property_id',
-    fields: 'id,property_id,name,location,availability_status,is_borrowable,is_active',
-    ...params
+    fields: 'id,property_id,name,location,availability_status,is_borrowable,is_active'
   });
   return {
     items: (rows.items || []).map(mapGuestAsset),

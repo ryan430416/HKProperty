@@ -4,6 +4,7 @@ import { demoAddUsage, demoUsage } from './demoStore.js';
 import { isCurrentMonth } from '../js/format.js';
 import { getItem, loadCatalog } from './inventoryService.js';
 import { getFullList, hkpPost, relationId } from './hkpApi.js';
+import { listLoans } from './loanService.js';
 
 let cache = [];
 let usageInFlight = false;
@@ -38,9 +39,25 @@ export async function loadUsage() {
 }
 
 export function listUsage(propertyId) {
-  const logs = Array.isArray(cache) ? cache.slice() : [];
-  if (!propertyId) return logs;
-  return logs.filter((log) => log.propertyId === propertyId || log.assetId === propertyId);
+  const linkedLoans = new Set(cache.map((log) => log.loanId).filter(Boolean));
+  const publicFills = listLoans(propertyId)
+    .filter((loan) => loan.status === 'returned' && loan.checkoutOperator === '公開填報'
+      && !linkedLoans.has(loan.recordId) && !linkedLoans.has(loan.id))
+    .map((loan) => ({
+      id: loan.recordId,
+      propertyId: loan.propertyId,
+      assetId: loan.assetId,
+      userName: loan.borrowerName,
+      department: loan.borrowerDepartment,
+      usedAt: loan.checkedOutAt,
+      purpose: loan.purpose,
+      note: loan.note,
+      loanId: loan.recordId
+    }));
+  const logs = propertyId
+    ? cache.filter((log) => log.propertyId === propertyId || log.assetId === propertyId)
+    : cache;
+  return [...logs, ...publicFills].sort((a, b) => new Date(b.usedAt) - new Date(a.usedAt));
 }
 
 export async function addUsage({ propertyId, userName, userNumber, department, usedAt, purpose, note }) {
@@ -74,5 +91,5 @@ export async function addUsage({ propertyId, userName, userNumber, department, u
 }
 
 export function monthUsageCount() {
-  return cache.filter((log) => isCurrentMonth(log.usedAt)).length;
+  return listUsage().filter((log) => isCurrentMonth(log.usedAt)).length;
 }

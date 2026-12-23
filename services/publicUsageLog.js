@@ -3,6 +3,7 @@
  * 寫入路徑：Vercel gateway → PB hook → 直寫 hkp_loan_records（公開 createRule）。
  */
 import { PB } from '../pocketbase/schema.mjs';
+import { USAGE_DATE_MESSAGES, usageDateError, usageDateToIso as fillDateToIso } from '../shared/usageDates.js';
 import { requireClient } from './pocketbaseClient.js';
 import { collapse, validateName, validateUnit } from './privacy.js';
 import { listGuestAssets, mapGuestAsset } from './publicBorrow.js';
@@ -16,15 +17,7 @@ function dayKey(value) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-/** date / datetime-local → ISO（中午，對齊年度表僅記日期） */
-export function fillDateToIso(value) {
-  const raw = String(value || '').trim();
-  if (!raw) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return `${raw}T12:00:00.000Z`;
-  const date = new Date(raw);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toISOString();
-}
+export { fillDateToIso };
 
 export function validateUsageFill(payload) {
   const propertyId = collapse(payload.propertyId);
@@ -43,9 +36,8 @@ export function validateUsageFill(payload) {
   const nameErr = validateName(name);
   if (nameErr) return nameErr;
   if (!purpose || purpose.length > 80) return '請填寫借用用途（80 字以內）';
-  if (!borrowedAt) return '請填寫借用日期';
-  if (!returnedAt) return '請填寫歸還日期';
-  if (new Date(returnedAt) < new Date(borrowedAt)) return '歸還日期不得早於借用日期';
+  const dateError = usageDateError(borrowedAt, returnedAt);
+  if (dateError) return USAGE_DATE_MESSAGES[dateError];
   if (borrowerNumber && borrowerNumber.length < 4) return '學號或教職員編號至少 4 個字元';
   if (!payload.privacyAck) return '請先勾選個資使用告知';
   return '';
@@ -77,12 +69,23 @@ export async function listUsageFillAssets(options = {}) {
   });
 }
 
+function checkRateLimit(response) {
+  if (response.status === 429) {
+    const error = new Error('送出太頻繁，請稍後再試');
+    error.code = 'rate_limited';
+    const seconds = Number(response.headers.get('Retry-After'));
+    error.retryAfter = Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : 60;
+    throw error;
+  }
+}
+
 async function postJson(url, body) {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
   });
+  checkRateLimit(response);
   let data = null;
   try {
     data = await response.json();
@@ -107,9 +110,8 @@ async function resolveAsset(payload) {
   const propertyId = collapse(payload.propertyId);
   if (!propertyId) return null;
   const rows = await client.collection(PB.assetsGuest).getList(1, 1, {
-    filter: 'property_id = {:pid} && is_active != false',
-    fields: 'id,property_id,name,location,availability_status,is_borrowable,is_active',
-    pid: propertyId
+    filter: client.filter('property_id = {:pid} && is_active != false', { pid: propertyId }),
+    fields: 'id,property_id,name,location,availability_status,is_borrowable,is_active'
   });
   return rows.items?.[0] ? mapGuestAsset(rows.items[0]) : null;
 }
@@ -147,6 +149,7 @@ async function createDirect(payload, asset) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body)
   });
+  checkRateLimit(response);
   let rec = null;
   try {
     rec = await response.json();

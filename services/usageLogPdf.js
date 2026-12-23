@@ -21,6 +21,10 @@ const HEADER_ROW_H = 36;
 const DATA_ROW_H = 50.2;
 const ROWS_PER_PAGE = 11;
 const FONT_SIZE = 12;
+const LINE_HEIGHT = 16;
+const BODY_TOP = PAGE.height - TABLE_TOP - HEADER_ROW_H;
+const BODY_BOTTOM = BODY_TOP - ROWS_PER_PAGE * DATA_ROW_H;
+const MAX_ROW_LINES = Math.floor((BODY_TOP - BODY_BOTTOM - DATA_ROW_H) / LINE_HEIGHT) + 2;
 const LINE = rgb(0, 0, 0);
 /** Sample header fill ≈ #FBE4D5 */
 const HEADER_FILL = rgb(0.984, 0.894, 0.835);
@@ -163,35 +167,35 @@ function drawTableHeader(page, font) {
   drawCentered(page, font, '借用人姓名', COL.purposeRight, COL.personRight - COL.purposeRight, bottom + 4);
 }
 
-function drawDataRow(page, font, row, indexOnPage, seq) {
-  const headerBottom = PAGE.height - TABLE_TOP - HEADER_ROW_H;
-  const top = headerBottom - indexOnPage * DATA_ROW_H;
-  const bottom = top - DATA_ROW_H;
-  drawRect(page, COL.seqLeft, bottom, TABLE_RIGHT - COL.seqLeft, DATA_ROW_H);
+function drawRowGrid(page, top, height) {
+  const bottom = top - height;
+  drawRect(page, COL.seqLeft, bottom, TABLE_RIGHT - COL.seqLeft, height);
   [COL.seqRight, COL.borrowRight, COL.returnRight, COL.purposeRight].forEach((x) => {
     drawLine(page, x, bottom, x, top);
   });
+}
 
-  drawCentered(page, font, String(seq), COL.seqLeft, COL.seqRight - COL.seqLeft, bottom + 20);
-  drawCentered(page, font, toRocDate(row.borrowedAt || row.checkedOutAt), COL.seqRight, COL.borrowRight - COL.seqRight, bottom + 20);
-  drawCentered(page, font, toRocDate(row.returnedAt), COL.borrowRight, COL.returnRight - COL.borrowRight, bottom + 20);
+function drawDataRow(page, font, row, top, height, seq, purposeLines, personLines) {
+  drawRowGrid(page, top, height);
+  const centerY = top - height / 2 - 5.1;
+  drawCentered(page, font, seq, COL.seqLeft, COL.seqRight - COL.seqLeft, centerY);
+  drawCentered(page, font, toRocDate(row.borrowedAt || row.checkedOutAt), COL.seqRight, COL.borrowRight - COL.seqRight, centerY);
+  drawCentered(page, font, toRocDate(row.returnedAt), COL.borrowRight, COL.returnRight - COL.borrowRight, centerY);
 
-  const purposeWidth = COL.purposeRight - COL.returnRight - 10;
-  const purposeLines = wrapByWidth(font, row.purpose || '', FONT_SIZE, purposeWidth).slice(0, 2);
+  const firstLineY = top - (DATA_ROW_H - 28);
   purposeLines.forEach((line, i) => {
-    drawLeft(page, font, line, COL.returnRight + 5, bottom + 28 - i * 16);
+    drawLeft(page, font, line, COL.returnRight + 5, firstLineY - i * LINE_HEIGHT);
   });
-
-  const personWidth = COL.personRight - COL.purposeRight - 10;
-  const personLines = wrapByWidth(font, personLabel(row), FONT_SIZE, personWidth).slice(0, 2);
   personLines.forEach((line, i) => {
-    drawLeft(page, font, line, COL.purposeRight + 5, bottom + 28 - i * 16);
+    drawLeft(page, font, line, COL.purposeRight + 5, firstLineY - i * LINE_HEIGHT);
   });
 }
 
-function emptyRowsNeeded(count) {
-  const rem = count % ROWS_PER_PAGE;
-  return rem === 0 ? 0 : ROWS_PER_PAGE - rem;
+function addLogbookPage(pdf, font, asset) {
+  const page = pdf.addPage([PAGE.width, PAGE.height]);
+  if (asset) drawAssetHeader(page, font, asset);
+  drawTableHeader(page, font);
+  return page;
 }
 
 async function embedKaiFont(pdf, fontBytes) {
@@ -219,24 +223,27 @@ export async function buildUsageLogPdf({ groups, fontBytes, rocYear }) {
   }
 
   for (const group of list) {
-    const rows = group.rows;
-    const pages = Math.max(1, Math.ceil(rows.length / ROWS_PER_PAGE) || 1);
-    for (let p = 0; p < pages; p += 1) {
-      const page = pdf.addPage([PAGE.width, PAGE.height]);
-      if (p === 0) drawAssetHeader(page, font, group.asset);
-      drawTableHeader(page, font);
-      const slice = rows.slice(p * ROWS_PER_PAGE, (p + 1) * ROWS_PER_PAGE);
-      slice.forEach((row, i) => drawDataRow(page, font, row, i, p * ROWS_PER_PAGE + i + 1));
-      const blanks = emptyRowsNeeded(slice.length);
-      for (let i = 0; i < blanks; i += 1) {
-        const headerBottom = PAGE.height - TABLE_TOP - HEADER_ROW_H;
-        const top = headerBottom - (slice.length + i) * DATA_ROW_H;
-        const bottom = top - DATA_ROW_H;
-        drawRect(page, COL.seqLeft, bottom, TABLE_RIGHT - COL.seqLeft, DATA_ROW_H);
-        [COL.seqRight, COL.borrowRight, COL.returnRight, COL.purposeRight].forEach((x) => {
-          drawLine(page, x, bottom, x, top);
-        });
+    let page = addLogbookPage(pdf, font, group.asset);
+    let top = BODY_TOP;
+    for (const [index, row] of group.rows.entries()) {
+      const purpose = wrapByWidth(font, row.purpose, FONT_SIZE, COL.purposeRight - COL.returnRight - 10);
+      const person = wrapByWidth(font, personLabel(row), FONT_SIZE, COL.personRight - COL.purposeRight - 10);
+      const lines = Math.max(purpose.length, person.length);
+      for (let offset = 0; offset < lines; offset += MAX_ROW_LINES) {
+        const end = offset + MAX_ROW_LINES;
+        const height = DATA_ROW_H + Math.max(0, Math.min(lines - offset, MAX_ROW_LINES) - 2) * LINE_HEIGHT;
+        if (top - height < BODY_BOTTOM - 0.01) {
+          page = addLogbookPage(pdf, font);
+          top = BODY_TOP;
+        }
+        const seq = offset ? `${index + 1}續` : String(index + 1);
+        drawDataRow(page, font, row, top, height, seq, purpose.slice(offset, end), person.slice(offset, end));
+        top -= height;
       }
+    }
+    while (group.rows.length && top - DATA_ROW_H >= BODY_BOTTOM - 0.01) {
+      drawRowGrid(page, top, DATA_ROW_H);
+      top -= DATA_ROW_H;
     }
   }
 
