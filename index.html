@@ -266,7 +266,7 @@
         <button type="button" class="nav-item" data-min-role="staff" data-view="dashboard">系統總覽</button>
         <button type="button" class="nav-item" data-min-role="staff" data-view="inventory">財產管理</button>
         <button type="button" class="nav-item" data-min-role="staff" data-view="usage">使用紀錄</button>
-        <button type="button" class="nav-item" data-min-role="staff" data-view="usageExport">年度使用紀錄 PDF</button>
+        <button type="button" class="nav-item" data-min-role="staff" data-view="usageExport">學期使用紀錄 PDF</button>
         <button type="button" class="nav-item" data-min-role="staff" data-view="logs">操作紀錄</button>
         <button type="button" class="nav-item" data-min-role="staff" data-view="users">經辦人員管理</button>
         <button type="button" class="nav-item" data-min-role="staff" data-view="settings">資料匯出／設定</button>
@@ -964,14 +964,22 @@
           <div class="pager" id="usagePager"></div>
         </section>
 
-        <section class="view" id="view-usageExport" hidden aria-label="年度使用紀錄 PDF">
+        <section class="view" id="view-usageExport" hidden aria-label="學期使用紀錄 PDF">
           <div class="panel">
-            <h2>年度器材使用紀錄 PDF</h2>
-            <p class="muted">依已歸還／補登紀錄產出與官方表格版面對齊的 PDF。缺職稱等欄位的紀錄會先列出警示。</p>
-            <div class="filters">
+            <h2>學期器材使用紀錄 PDF</h2>
+            <p class="muted">依歸還日期歸入學期，包含已歸還與補登紀錄。缺少必要欄位的紀錄會列出警示。</p>
+            <div class="filters usage-export-filters">
               <div class="field">
-                <label for="usageExportYear">民國年度</label>
-                <input id="usageExportYear" type="number" min="100" max="200" step="1" />
+                <label for="usageExportYear">民國學年度</label>
+                <input id="usageExportYear" type="number" min="1" step="1" />
+              </div>
+              <div class="field">
+                <label for="usageExportSemester">學期</label>
+                <select id="usageExportSemester">
+                  <option value="" disabled selected>選擇學期</option>
+                  <option value="1">第 1 學期（上學期）</option>
+                  <option value="2">第 2 學期（下學期）</option>
+                </select>
               </div>
               <div class="field">
                 <label for="usageExportProperty">財產（可留空＝全部）</label>
@@ -980,15 +988,13 @@
                 </select>
               </div>
               <div class="field">
-                <label>&nbsp;</label>
                 <button type="button" class="secondary" id="usageExportPreviewBtn">預覽清單</button>
               </div>
               <div class="field">
-                <label>&nbsp;</label>
                 <button type="button" class="primary" id="usageExportDownloadBtn">下載 PDF</button>
               </div>
             </div>
-            <p class="muted" id="usageExportSummary">請先預覽清單。</p>
+            <p class="muted" id="usageExportSummary" role="status">請先預覽清單。</p>
             <div id="usageExportIncomplete" class="card-list"></div>
             <div id="usageExportList" class="card-list"></div>
           </div>

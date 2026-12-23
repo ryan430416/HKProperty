@@ -452,6 +452,10 @@ main { padding: 24px; max-width: 1440px; }
   padding: 14px;
   margin-bottom: 16px;
 }
+.filters.usage-export-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  align-items: end;
+}
 .field { display: grid; gap: 6px; min-width: 0; }
 .field.grow { min-width: 0; }
 .field-action { align-content: end; display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }

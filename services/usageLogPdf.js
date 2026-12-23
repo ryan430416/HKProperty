@@ -1,5 +1,6 @@
 import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
+import { taipeiUsageDay, usageDateToIso } from '../shared/usageDates.js';
 
 /** Sample-aligned A4 geometry (points). */
 const PAGE = { width: 595.32, height: 841.92 };
@@ -50,16 +51,13 @@ export function savePreferredTitle(title) {
 
 export function toRocDate(value) {
   if (!value) return '';
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    const text = String(value).trim();
-    const match = text.match(/^(\d{2,3})\/(\d{1,2})\/(\d{1,2})$/);
-    if (match) return `${match[1].padStart(3, '0')}/${match[2].padStart(2, '0')}/${match[3].padStart(2, '0')}`;
-    return text;
-  }
-  const rocYear = date.getFullYear() - 1911;
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
+  const text = String(value).trim();
+  const match = text.match(/^(\d{2,3})\/(\d{1,2})\/(\d{1,2})$/);
+  if (match) return `${match[1].padStart(3, '0')}/${match[2].padStart(2, '0')}/${match[3].padStart(2, '0')}`;
+  const date = value instanceof Date || typeof value === 'number' ? value : usageDateToIso(text);
+  if (!Number.isFinite(new Date(date).getTime())) return text;
+  const [year, month, day] = taipeiUsageDay(date).split('-');
+  const rocYear = Number(year) - 1911;
   return `${String(rocYear).padStart(3, '0')}/${month}/${day}`;
 }
 
@@ -191,8 +189,9 @@ function drawDataRow(page, font, row, top, height, seq, purposeLines, personLine
   });
 }
 
-function addLogbookPage(pdf, font, asset) {
+function addLogbookPage(pdf, font, title, asset) {
   const page = pdf.addPage([PAGE.width, PAGE.height]);
+  if (title) drawCentered(page, font, title, MARGIN_X, TABLE_RIGHT - MARGIN_X, PAGE.height - 52, 16);
   if (asset) drawAssetHeader(page, font, asset);
   drawTableHeader(page, font);
   return page;
@@ -211,19 +210,21 @@ async function embedKaiFont(pdf, fontBytes) {
  * @param {Array<{asset: object, rows: object[]}>} options.groups
  * @param {Uint8Array|ArrayBuffer} [options.fontBytes]
  * @param {string} [options.rocYear]
+ * @param {string} [options.periodLabel]
  */
-export async function buildUsageLogPdf({ groups, fontBytes, rocYear }) {
+export async function buildUsageLogPdf({ groups, fontBytes, rocYear, periodLabel }) {
   const pdf = await PDFDocument.create();
   const font = await embedKaiFont(pdf, fontBytes ? new Uint8Array(fontBytes) : null);
   const list = Array.isArray(groups) ? groups.filter((group) => group?.asset && Array.isArray(group.rows)) : [];
+  const title = periodLabel ? `${periodLabel} 器材使用紀錄` : '';
 
   if (!list.length) {
     const page = pdf.addPage([PAGE.width, PAGE.height]);
-    drawLeft(page, font, `民國${rocYear || ''}年度器材使用紀錄（無符合資料）`, MARGIN_X, PAGE.height - 80);
+    drawLeft(page, font, `${title || `民國${rocYear || ''}年度器材使用紀錄`}（無符合資料）`, MARGIN_X, PAGE.height - 80);
   }
 
   for (const group of list) {
-    let page = addLogbookPage(pdf, font, group.asset);
+    let page = addLogbookPage(pdf, font, title, group.asset);
     let top = BODY_TOP;
     for (const [index, row] of group.rows.entries()) {
       const purpose = wrapByWidth(font, row.purpose, FONT_SIZE, COL.purposeRight - COL.returnRight - 10);
@@ -233,7 +234,7 @@ export async function buildUsageLogPdf({ groups, fontBytes, rocYear }) {
         const end = offset + MAX_ROW_LINES;
         const height = DATA_ROW_H + Math.max(0, Math.min(lines - offset, MAX_ROW_LINES) - 2) * LINE_HEIGHT;
         if (top - height < BODY_BOTTOM - 0.01) {
-          page = addLogbookPage(pdf, font);
+          page = addLogbookPage(pdf, font, title);
           top = BODY_TOP;
         }
         const seq = offset ? `${index + 1}續` : String(index + 1);

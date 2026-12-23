@@ -27,6 +27,7 @@ import {
 } from '../services/inventoryService.js';
 import { FEATURES } from '../shared/features.js';
 import { displayInventorySessionTitle } from '../shared/assetLifecycle.js';
+import { currentAcademicSemester } from '../shared/academicSemester.js';
 import { addUsage, listUsage, loadUsage } from '../services/usageService.js';
 import { logbookExportPreview } from '../services/usageLogbookService.js';
 import {
@@ -132,7 +133,7 @@ const PAGE_META = {
   inventory: ['財產管理', '財產清冊'],
   audit: ['財產盤點', '財產盤點'],
   usage: ['使用紀錄', '使用紀錄'],
-  usageExport: ['年度使用紀錄 PDF', '年度使用紀錄 PDF'],
+  usageExport: ['學期使用紀錄 PDF', '學期使用紀錄 PDF'],
   logs: ['操作紀錄', '操作紀錄'],
   users: ['經辦人員管理', '帳號管理'],
   settings: ['資料匯出／設定', '系統設定']
@@ -775,13 +776,12 @@ async function renderAuditPage() {
   }
 }
 
-function currentRocYear() {
-  return new Date().getFullYear() - 1911;
-}
-
 function ensureUsageExportDefaults() {
+  const { academicYear, semester } = currentAcademicSemester();
   const yearInput = $('usageExportYear');
-  if (yearInput && !yearInput.value) yearInput.value = String(currentRocYear());
+  const semesterSelect = $('usageExportSemester');
+  if (!yearInput.value) yearInput.value = String(academicYear);
+  if (!semesterSelect.value) semesterSelect.value = String(semester);
 }
 
 async function ensureUsageExportData() {
@@ -794,9 +794,10 @@ async function ensureUsageExportData() {
 
 function renderUsageExportPage(force = false) {
   ensureUsageExportDefaults();
-  const year = Number($('usageExportYear')?.value || currentRocYear());
+  const academicYear = $('usageExportYear').value;
+  const semester = $('usageExportSemester').value;
   const propertyId = String($('usageExportProperty')?.value || '').trim();
-  const preview = logbookExportPreview(year, propertyId);
+  const preview = logbookExportPreview({ academicYear, semester, propertyId });
   const select = $('usageExportProperty');
   if (select && (force || select.options.length <= 1)) {
     const current = select.value;
@@ -805,7 +806,10 @@ function renderUsageExportPage(force = false) {
     )).join('')}`;
     select.value = current || propertyId || '';
   }
-  $('usageExportSummary').textContent = `民國 ${year} 年：可匯出 ${preview.complete.length} 筆，缺欄 ${preview.incomplete.length} 筆（共 ${preview.rows.length} 筆已歸還／補登）`;
+  const { label, startDay, lastDay } = preview.period;
+  const visibleRows = preview.complete.slice(0, 40);
+  const moreRows = preview.complete.length > visibleRows.length ? `。清單顯示前 ${visibleRows.length} 筆，PDF 包含全部可匯出紀錄` : '';
+  $('usageExportSummary').textContent = `${label}（${toRocDate(startDay)}～${toRocDate(lastDay)}）｜可匯出 ${preview.complete.length} 筆，缺欄 ${preview.incomplete.length} 筆（共 ${preview.rows.length} 筆）${moreRows}`;
   $('usageExportIncomplete').innerHTML = preview.incomplete.length
     ? `<div class="panel"><h3>缺欄警示（不會匯入 PDF）</h3>${preview.incomplete.map((row) => `
         <article class="log-item">
@@ -815,8 +819,8 @@ function renderUsageExportPage(force = false) {
         </article>
       `).join('')}</div>`
     : '<p class="muted">沒有缺欄紀錄。</p>';
-  $('usageExportList').innerHTML = preview.complete.length
-    ? preview.complete.slice(0, 40).map((row) => `
+  $('usageExportList').innerHTML = visibleRows.length
+    ? visibleRows.map((row) => `
         <article class="log-item">
           <strong>${esc(row.propertyName)} · ${esc(row.propertyId)}</strong>
           <div class="muted">${esc(toRocDate(row.checkedOutAt))} → ${esc(toRocDate(row.returnedAt))}</div>
@@ -825,13 +829,11 @@ function renderUsageExportPage(force = false) {
         </article>
       `).join('')
     : '<p class="muted">目前沒有可匯出的完整紀錄。</p>';
+  return preview;
 }
 
 async function downloadUsageExportPdf() {
-  ensureUsageExportDefaults();
-  const year = Number($('usageExportYear')?.value || currentRocYear());
-  const propertyId = String($('usageExportProperty')?.value || '').trim();
-  const preview = logbookExportPreview(year, propertyId);
+  const preview = renderUsageExportPage();
   if (!preview.complete.length) throw new Error('沒有可匯出的完整紀錄，請先補齊職稱等欄位或補登');
   if (preview.incomplete.length) {
     toast(`有 ${preview.incomplete.length} 筆缺欄，已略過並只匯出完整紀錄`, 'error');
@@ -840,9 +842,9 @@ async function downloadUsageExportPdf() {
   const bytes = await buildUsageLogPdf({
     groups: preview.groups,
     fontBytes,
-    rocYear: String(year)
+    periodLabel: preview.period.label
   });
-  downloadPdfBytes(bytes, `${year}年度器材使用紀錄.pdf`);
+  downloadPdfBytes(bytes, `${preview.period.label}_器材使用紀錄.pdf`);
   toast('PDF 已下載');
 }
 
@@ -1045,7 +1047,7 @@ function render() {
   if (state.view === 'usageExport') {
     ensureUsageExportData()
       .then(() => renderUsageExportPage())
-      .catch((error) => toast(error.message || '無法載入年度使用紀錄', 'error'));
+      .catch((error) => toast(error.message || '無法載入學期使用紀錄', 'error'));
   }
   if (state.view === 'locations') renderLocations();
   if (state.view === 'logs') renderLogs();
@@ -1855,6 +1857,17 @@ function bindEvents() {
     }
   });
 
+  for (const id of ['usageExportYear', 'usageExportSemester', 'usageExportProperty']) {
+    $(id)?.addEventListener('change', () => {
+      try {
+        renderUsageExportPage();
+      } catch (error) {
+        $('usageExportSummary').textContent = error.message;
+        $('usageExportIncomplete').replaceChildren();
+        $('usageExportList').replaceChildren();
+      }
+    });
+  }
   $('usageExportPreviewBtn')?.addEventListener('click', async () => {
     try {
       await ensureUsageExportData();

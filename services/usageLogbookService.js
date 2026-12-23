@@ -7,6 +7,7 @@ import {
 } from './loanService.js';
 import { isDemoMode } from './authService.js';
 import { rocYearRange } from './usageLogPdf.js';
+import { academicSemesterRange, isInAcademicSemester } from '../shared/academicSemester.js';
 
 function dayKey(value) {
   const date = new Date(value);
@@ -25,16 +26,17 @@ export function isLogbookComplete(row) {
   );
 }
 
-export function listLogbookRows({ rocYear, propertyId } = {}) {
-  const { start, end } = rocYear ? rocYearRange(rocYear) : { start: null, end: null };
+export function listLogbookRows({ rocYear, propertyId, period } = {}) {
+  const yearRange = !period && rocYear ? rocYearRange(rocYear) : null;
   return listLoans()
     .filter((loan) => loan.rawStatus === 'returned' || loan.status === 'returned')
     .filter((loan) => Boolean(loan.returnedAt))
     .filter((loan) => (!propertyId ? true : loan.propertyId === propertyId))
     .filter((loan) => {
-      if (!start || !end) return true;
+      if (period) return isInAcademicSemester(loan.returnedAt, period);
+      if (!yearRange) return true;
       const returned = new Date(loan.returnedAt);
-      return returned >= start && returned <= end;
+      return returned >= yearRange.start && returned <= yearRange.end;
     })
     .sort((leftLoan, rightLoan) => {
       const byAsset = String(leftLoan.propertyId).localeCompare(String(rightLoan.propertyId), 'zh-Hant');
@@ -69,11 +71,18 @@ export function groupLogbookForPdf(rows) {
   return [...map.values()];
 }
 
-export function logbookExportPreview(rocYear, propertyId = '') {
-  const rows = listLogbookRows({ rocYear, propertyId });
+export function logbookExportPreview(yearOrOptions, propertyId = '') {
+  const filters = yearOrOptions && typeof yearOrOptions === 'object'
+    ? yearOrOptions
+    : { rocYear: yearOrOptions, propertyId };
+  const period = 'academicYear' in filters || 'semester' in filters
+    ? academicSemesterRange(filters.academicYear, filters.semester)
+    : null;
+  const rows = listLogbookRows({ ...filters, period });
   const complete = rows.filter(isLogbookComplete);
   const incomplete = rows.filter((row) => !isLogbookComplete(row));
   return {
+    period,
     rows,
     complete,
     incomplete,
