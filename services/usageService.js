@@ -57,7 +57,7 @@ export function listUsage(propertyId) {
   const logs = propertyId
     ? cache.filter((log) => log.propertyId === propertyId || log.assetId === propertyId)
     : cache;
-  return [...logs, ...publicFills].sort((a, b) => new Date(b.usedAt) - new Date(a.usedAt));
+  return [...logs, ...publicFills].sort((leftLog, rightLog) => new Date(rightLog.usedAt) - new Date(leftLog.usedAt));
 }
 
 export async function addUsage({ propertyId, userName, userNumber, department, usedAt, purpose, note }) {

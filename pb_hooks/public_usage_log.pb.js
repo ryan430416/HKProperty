@@ -5,27 +5,27 @@
  * Does not change asset availability (backfill semantics).
  */
 
-routerAdd('POST', '/api/hkp/public/usage-log', function (e) {
-  var h = require(__hooks + '/hkp_shared.js');
+routerAdd('POST', '/api/hkp/public/usage-log', function (event) {
+  var helpers = require(__hooks + '/hkp_shared.js');
   try {
-    if (h.tooMany(e)) throw new BadRequestError('嘗試次數過多，請稍後再試');
-    var body = h.publicBody(e);
+    if (helpers.tooMany(event)) throw new BadRequestError('嘗試次數過多，請稍後再試');
+    var body = helpers.publicBody(event);
     if (!body.privacyAck) throw new BadRequestError('請先勾選個資使用告知');
 
-    var unit = h.clean(body.unit);
-    var title = h.clean(body.title);
-    var name = h.clean(body.name);
-    var purpose = h.clean(body.purpose);
-    var borrowerNumber = h.clean(body.borrowerNumber || body.borrower_number);
-    var note = h.clean(body.note);
-    var borrowedAt = h.usageDateToIso(body.borrowedAt || body.checkout_at || body.checkoutAt);
-    var returnedAt = h.usageDateToIso(body.returnedAt || body.returned_at);
+    var unit = helpers.clean(body.unit);
+    var title = helpers.clean(body.title);
+    var name = helpers.clean(body.name);
+    var purpose = helpers.clean(body.purpose);
+    var borrowerNumber = helpers.clean(body.borrowerNumber || body.borrower_number);
+    var note = helpers.clean(body.note);
+    var borrowedAt = helpers.usageDateToIso(body.borrowedAt || body.checkout_at || body.checkoutAt);
+    var returnedAt = helpers.usageDateToIso(body.returnedAt || body.returned_at);
 
     if (unit.length < 2 || unit.length > 50) throw new BadRequestError('請填寫單位（2–50 字）');
     if (!title || title.length > 40) throw new BadRequestError('請填寫職稱');
     if (name.length < 2 || name.length > 30) throw new BadRequestError('請填寫姓名');
     if (!purpose || purpose.length > 80) throw new BadRequestError('請填寫借用用途');
-    var dateError = h.usageDateError(borrowedAt, returnedAt);
+    var dateError = helpers.usageDateError(borrowedAt, returnedAt);
     if (dateError) throw new BadRequestError(dateError);
     if (borrowerNumber && borrowerNumber.length < 4) {
       throw new BadRequestError('學號或教職員編號至少 4 個字元');
@@ -41,7 +41,7 @@ routerAdd('POST', '/api/hkp/public/usage-log', function (e) {
           '',
           1,
           0,
-          { pid: h.clean(body.propertyId) }
+          { pid: helpers.clean(body.propertyId) }
         );
         asset = rows.length ? rows[0] : null;
       }
@@ -99,28 +99,28 @@ routerAdd('POST', '/api/hkp/public/usage-log', function (e) {
     }
     $app.save(rec);
 
-    h.safeLog('public_usage_fill_created', {
+    helpers.safeLog('public_usage_fill_created', {
       loanNumber: loanNumber,
       propertyId: String(asset.get('property_id') || '')
     });
-    return e.json(200, {
+    return event.json(200, {
       loanNumber: loanNumber,
       propertyId: String(asset.get('property_id') || ''),
       propertyName: String(asset.get('name') || '')
     });
   } catch (err) {
-    h.safeLog('public_usage_fill_error', { status: err && err.status ? err.status : 500 });
+    helpers.safeLog('public_usage_fill_error', { status: err && err.status ? err.status : 500 });
     throw err;
   }
 });
 
-onRecordCreateRequest(function (e) {
-  if (!e.auth && e.record.get('checkout_operator') === '公開填報') {
-    var h = require(__hooks + '/hkp_shared.js');
-    var borrowedAt = h.usageDateToIso(e.record.getString('checkout_at'));
-    var returnedAt = h.usageDateToIso(e.record.getString('returned_at'));
-    var dateError = h.usageDateError(borrowedAt, returnedAt);
+onRecordCreateRequest(function (event) {
+  if (!event.auth && event.record.get('checkout_operator') === '公開填報') {
+    var helpers = require(__hooks + '/hkp_shared.js');
+    var borrowedAt = helpers.usageDateToIso(event.record.getString('checkout_at'));
+    var returnedAt = helpers.usageDateToIso(event.record.getString('returned_at'));
+    var dateError = helpers.usageDateError(borrowedAt, returnedAt);
     if (dateError) throw new BadRequestError(dateError);
   }
-  e.next();
+  event.next();
 }, 'hkp_loan_records');

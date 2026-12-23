@@ -51,24 +51,24 @@ function maskPhone(value) {
   return phone.slice(0, start) + '***' + phone.slice(end);
 }
 
-function publicBody(e) {
+function publicBody(event) {
   try {
-    return e.requestInfo().body || {};
+    return event.requestInfo().body || {};
   } catch (err) {
     return {};
   }
 }
 
-function clientKey(e) {
+function clientKey(event) {
   try {
-    return String(e.realIP() || e.requestInfo().headers['x_forwarded_for'] || 'unknown');
+    return String(event.realIP() || event.requestInfo().headers['x_forwarded_for'] || 'unknown');
   } catch (err) {
     return 'unknown';
   }
 }
 
-function tooMany(e) {
-  var key = clientKey(e);
+function tooMany(event) {
+  var key = clientKey(event);
   var now = Date.now();
   var row = failWindow[key] || { count: 0, at: now };
   if (now - row.at > 10 * 60 * 1000) row = { count: 0, at: now };
@@ -76,8 +76,8 @@ function tooMany(e) {
   return row.count >= 8;
 }
 
-function noteFail(e) {
-  var key = clientKey(e);
+function noteFail(event) {
+  var key = clientKey(event);
   var now = Date.now();
   var row = failWindow[key] || { count: 0, at: now };
   if (now - row.at > 10 * 60 * 1000) row = { count: 0, at: now };
@@ -106,13 +106,13 @@ function identityMatches(rec, name, phone, token) {
 }
 
 function validatePerson(unit, name, phone, requireUnit) {
-  var u = clean(unit);
-  var n = clean(name);
-  var p = phoneOf(phone);
-  if (requireUnit && (u.length < 2 || u.length > 50)) throw new BadRequestError('請填寫完整借用資料');
-  if (n.length < 2 || n.length > 30) throw new BadRequestError('請填寫完整借用資料');
-  if (!p || p.length > 20) throw new BadRequestError('請填寫完整借用資料');
-  return { unit: u, name: n, phone: p };
+  var cleanUnit = clean(unit);
+  var cleanName = clean(name);
+  var cleanPhone = phoneOf(phone);
+  if (requireUnit && (cleanUnit.length < 2 || cleanUnit.length > 50)) throw new BadRequestError('請填寫完整借用資料');
+  if (cleanName.length < 2 || cleanName.length > 30) throw new BadRequestError('請填寫完整借用資料');
+  if (!cleanPhone || cleanPhone.length > 20) throw new BadRequestError('請填寫完整借用資料');
+  return { unit: cleanUnit, name: cleanName, phone: cleanPhone };
 }
 
 function hourSlots(startAt, endAt) {
@@ -133,15 +133,15 @@ function hourSlots(startAt, endAt) {
 }
 
 function releaseLocks(app, rows) {
-  for (var i = 0; i < rows.length; i++) {
-    rows[i].set('status', 'cancelled');
-    rows[i].set('slot_start', 'released:' + rows[i].id);
-    app.save(rows[i]);
+  for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+    rows[rowIndex].set('status', 'cancelled');
+    rows[rowIndex].set('slot_start', 'released:' + rows[rowIndex].id);
+    app.save(rows[rowIndex]);
   }
 }
 
-function requireStaff(e) {
-  var auth = e.auth;
+function requireStaff(event) {
+  var auth = event.auth;
   if (!auth) throw new UnauthorizedError('請先登入');
   var collectionName = '';
   try {

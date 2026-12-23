@@ -15,15 +15,15 @@ export default async function handler(req, res) {
       const rows = await client.collection('hkp_staff_users').getFullList();
       return json(res, 200, {
         items: rows
-          .filter((r) => r.role !== 'service')
-          .map((r) => ({
-            id: r.id,
-            name: r.name,
-            emailMasked: maskEmail(r.email),
-            role: r.role,
-            active: r.active !== false && r.is_active !== false,
-            department: r.department || '',
-            lastLoginAt: r.last_login_at || null
+          .filter((staff) => staff.role !== 'service')
+          .map((staff) => ({
+            id: staff.id,
+            name: staff.name,
+            emailMasked: maskEmail(staff.email),
+            role: staff.role,
+            active: staff.active !== false && staff.is_active !== false,
+            department: staff.department || '',
+            lastLoginAt: staff.last_login_at || null
           }))
       });
     }

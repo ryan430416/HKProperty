@@ -19,7 +19,7 @@ export default async function handler(req, res) {
         filter: 'is_active = true && (enabled = true || enabled = null) && (deleted_at = "" || deleted_at = null) && property_id !~ "PROD-SMOKE-TMP-" && property_id !~ "PREVIEW-TMP-"'
       })).totalItems;
       const checked = records.length;
-      const abnormal = records.filter((r) => r.result !== '正常').length;
+      const abnormal = records.filter((record) => record.result !== '正常').length;
       return json(res, 200, {
         session,
         summary: {
@@ -28,16 +28,16 @@ export default async function handler(req, res) {
           unchecked: Math.max(0, assetsTotal - checked),
           abnormal
         },
-        items: records.map((r) => ({
-          id: r.id,
-          assetId: r.asset,
-          propertyId: r.expand?.asset?.property_id || '',
-          name: r.expand?.asset?.name || '',
-          bookLocation: r.expand?.asset?.location || '',
-          recordedLocation: r.recorded_location,
-          result: r.result,
-          note: r.note || '',
-          checkedAt: r.checked_at
+        items: records.map((record) => ({
+          id: record.id,
+          assetId: record.asset,
+          propertyId: record.expand?.asset?.property_id || '',
+          name: record.expand?.asset?.name || '',
+          bookLocation: record.expand?.asset?.location || '',
+          recordedLocation: record.recorded_location,
+          result: record.result,
+          note: record.note || '',
+          checkedAt: record.checked_at
         }))
       });
     }

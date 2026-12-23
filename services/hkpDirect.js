@@ -249,8 +249,8 @@ function hourSlots(startAt, endAt) {
   const end = new Date(endAt);
   start.setMinutes(0, 0, 0);
   const slots = [];
-  for (let t = start.getTime(); t < end.getTime(); t += 3600000) {
-    slots.push(new Date(t).toISOString());
+  for (let slotTime = start.getTime(); slotTime < end.getTime(); slotTime += 3600000) {
+    slots.push(new Date(slotTime).toISOString());
   }
   return slots;
 }
@@ -298,7 +298,7 @@ async function createReservation(body) {
   const requestNo = `RQ-${Date.now().toString(36).toUpperCase()}`;
   const verification = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
   const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verification));
-  const verificationHash = [...new Uint8Array(hashBuffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const verificationHash = [...new Uint8Array(hashBuffer)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
   const row = await client.collection(PB.reservations).create({
     request_no: requestNo,
     request_group_no: requestNo,

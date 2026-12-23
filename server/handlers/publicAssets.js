@@ -6,7 +6,7 @@ export default async function handler(req, res) {
   try {
     rateLimit(`public-assets:${clientIp(req)}`, 60, 60_000);
     const url = new URL(req.url, 'http://localhost');
-    const q = String(url.searchParams.get('q') || '').trim();
+    const query = String(url.searchParams.get('q') || '').trim();
     const location = String(url.searchParams.get('location') || '').trim();
     const availableOnly = url.searchParams.get('available') === '1';
     const page = Math.max(1, Number(url.searchParams.get('page') || 1));
@@ -25,8 +25,8 @@ export default async function handler(req, res) {
       filters.push('is_borrowable = true');
     }
     if (location) filters.push(`location = "${location.replace(/"/g, '')}"`);
-    if (q) {
-      const safe = q.replace(/"/g, '');
+    if (query) {
+      const safe = query.replace(/"/g, '');
       filters.push(`(property_id ~ "${safe}" || name ~ "${safe}")`);
     }
 

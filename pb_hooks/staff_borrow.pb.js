@@ -8,12 +8,12 @@
  * Checkout + usage are written in one transaction to avoid half-complete states.
  */
 
-routerAdd('POST', '/api/hkp/staff/borrow-confirm', function (e) {
-  var h = require(__hooks + '/hkp_shared.js');
+routerAdd('POST', '/api/hkp/staff/borrow-confirm', function (event) {
+  var helpers = require(__hooks + '/hkp_shared.js');
   try {
-    var auth = h.requireStaff(e);
-    var body = h.publicBody(e);
-    var id = h.clean(body.id);
+    var auth = helpers.requireStaff(event);
+    var body = helpers.publicBody(event);
+    var id = helpers.clean(body.id);
     if (!id) throw new BadRequestError('缺少申請編號');
 
     var result = $app.runInTransaction(function (txApp) {
@@ -111,12 +111,12 @@ routerAdd('POST', '/api/hkp/staff/borrow-confirm', function (e) {
       };
     });
 
-    h.safeLog('staff_borrow_confirm_ok', {
+    helpers.safeLog('staff_borrow_confirm_ok', {
       requestNumber: result.requestNumber,
       assetId: result.assetId,
       staffId: auth.id
     });
-    return e.json(200, result);
+    return event.json(200, result);
   } catch (err) {
     var h2 = require(__hooks + '/hkp_shared.js');
     h2.safeLog('staff_borrow_confirm_error', { status: err && err.status ? err.status : 500 });
@@ -124,12 +124,12 @@ routerAdd('POST', '/api/hkp/staff/borrow-confirm', function (e) {
   }
 }, $apis.requireAuth('hkp_staff_users'));
 
-routerAdd('POST', '/api/hkp/staff/borrow-return-confirm', function (e) {
-  var h = require(__hooks + '/hkp_shared.js');
+routerAdd('POST', '/api/hkp/staff/borrow-return-confirm', function (event) {
+  var helpers = require(__hooks + '/hkp_shared.js');
   try {
-    var auth = h.requireStaff(e);
-    var body = h.publicBody(e);
-    var id = h.clean(body.id);
+    var auth = helpers.requireStaff(event);
+    var body = helpers.publicBody(event);
+    var id = helpers.clean(body.id);
     if (!id) throw new BadRequestError('缺少申請編號');
 
     var result = $app.runInTransaction(function (txApp) {
@@ -154,11 +154,11 @@ routerAdd('POST', '/api/hkp/staff/borrow-return-confirm', function (e) {
         0,
         { id: id }
       );
-      for (var i = 0; i < records.length; i++) {
-        records[i].set('status', 'returned');
-        records[i].set('returned_at', now);
-        records[i].set('returned_by', auth.id);
-        txApp.save(records[i]);
+      for (var recordIndex = 0; recordIndex < records.length; recordIndex++) {
+        records[recordIndex].set('status', 'returned');
+        records[recordIndex].set('returned_at', now);
+        records[recordIndex].set('returned_by', auth.id);
+        txApp.save(records[recordIndex]);
       }
 
       if (request.get('asset')) {
@@ -170,8 +170,8 @@ routerAdd('POST', '/api/hkp/staff/borrow-return-confirm', function (e) {
       return { ok: true, requestNumber: request.get('request_number') };
     });
 
-    h.safeLog('staff_return_confirm_ok', { requestNumber: result.requestNumber, staffId: auth.id });
-    return e.json(200, result);
+    helpers.safeLog('staff_return_confirm_ok', { requestNumber: result.requestNumber, staffId: auth.id });
+    return event.json(200, result);
   } catch (err) {
     var h2 = require(__hooks + '/hkp_shared.js');
     h2.safeLog('staff_return_confirm_error', { status: err && err.status ? err.status : 500 });
@@ -179,13 +179,13 @@ routerAdd('POST', '/api/hkp/staff/borrow-return-confirm', function (e) {
   }
 }, $apis.requireAuth('hkp_staff_users'));
 
-routerAdd('POST', '/api/hkp/staff/reservation-review', function (e) {
-  var h = require(__hooks + '/hkp_shared.js');
+routerAdd('POST', '/api/hkp/staff/reservation-review', function (event) {
+  var helpers = require(__hooks + '/hkp_shared.js');
   try {
-    var auth = h.requireStaff(e);
-    var body = h.publicBody(e);
-    var number = h.clean(body.id || body.reservationNumber);
-    var action = h.clean(body.action);
+    var auth = helpers.requireStaff(event);
+    var body = helpers.publicBody(event);
+    var number = helpers.clean(body.id || body.reservationNumber);
+    var action = helpers.clean(body.action);
     if (!number || (action !== 'approve' && action !== 'reject')) {
       throw new BadRequestError('預借審核參數不正確');
     }
@@ -199,13 +199,13 @@ routerAdd('POST', '/api/hkp/staff/reservation-review', function (e) {
       { n: number }
     );
     if (!rows.length) throw new BadRequestError('只能處理待審核預借');
-    for (var i = 0; i < rows.length; i++) {
-      rows[i].set('status', status);
-      if (status === 'rejected') rows[i].set('slot_start', 'released:' + rows[i].id);
-      $app.save(rows[i]);
+    for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+      rows[rowIndex].set('status', status);
+      if (status === 'rejected') rows[rowIndex].set('slot_start', 'released:' + rows[rowIndex].id);
+      $app.save(rows[rowIndex]);
     }
-    h.safeLog('staff_reservation_review_ok', { reservationNumber: number, status: status, staffId: auth.id });
-    return e.json(200, { ok: true, status: status });
+    helpers.safeLog('staff_reservation_review_ok', { reservationNumber: number, status: status, staffId: auth.id });
+    return event.json(200, { ok: true, status: status });
   } catch (err) {
     var h2 = require(__hooks + '/hkp_shared.js');
     h2.safeLog('staff_reservation_review_error', { status: err && err.status ? err.status : 500 });

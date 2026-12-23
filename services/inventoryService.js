@@ -218,7 +218,7 @@ export function findByPropertyId(propertyId) {
 export function getFilterOptions() {
   const items = listItems();
   const unique = (key) => [...new Set(items.map((item) => item[key]).filter(Boolean))]
-    .sort((a, b) => String(a).localeCompare(String(b), 'zh-Hant'));
+    .sort((left, right) => String(left).localeCompare(String(right), 'zh-Hant'));
   return {
     locations: unique('location'),
     departments: unique('department'),
@@ -236,7 +236,7 @@ export function locationRanking(limit = 0) {
   }
   const rows = [...map.entries()]
     .map(([location, count]) => ({ location, count }))
-    .sort((a, b) => b.count - a.count || a.location.localeCompare(b.location, 'zh-Hant'));
+    .sort((leftLocation, rightLocation) => rightLocation.count - leftLocation.count || leftLocation.location.localeCompare(rightLocation.location, 'zh-Hant'));
   if (limit > 0) return rows.slice(0, limit);
   return rows;
 }

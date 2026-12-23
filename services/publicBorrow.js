@@ -75,7 +75,7 @@ export async function listGuestLocations() {
     filter: 'is_active != false && location != ""'
   });
   return [...new Set((rows || []).map((row) => collapse(row.location)).filter(Boolean))]
-    .sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+    .sort((leftLocation, rightLocation) => leftLocation.localeCompare(rightLocation, 'zh-Hant'));
 }
 
 async function postPublic(path, body) {

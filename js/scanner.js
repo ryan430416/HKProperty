@@ -58,14 +58,14 @@ function cameraDeniedError() {
 
 function preferBackCamera(devices) {
   const list = Array.isArray(devices) ? devices : [];
-  return list.find((d) => /back|rear|environment|後|后/i.test(d.label || '')) || list[0] || null;
+  return list.find((device) => /back|rear|environment|後|后/i.test(device.label || '')) || list[0] || null;
 }
 
 async function startWithBarcodeDetector(videoEl, onDetected) {
   const formats = [
     'qr_code',
     ...(typeof BarcodeDetector !== 'undefined' && BarcodeDetector.getSupportedFormats
-      ? (await BarcodeDetector.getSupportedFormats()).filter((f) => f !== 'qr_code')
+      ? (await BarcodeDetector.getSupportedFormats()).filter((format) => format !== 'qr_code')
       : [])
   ];
   const detector = new BarcodeDetector({ formats: formats.length ? formats : ['qr_code'] });

@@ -23,12 +23,12 @@ async function parse(res) {
   return body;
 }
 
-export async function listPublicAssets({ q = '', location = '', available = true, page = 1, perPage = 20 } = {}) {
+export async function listPublicAssets({ q: query = '', location = '', available = true, page = 1, perPage = 20 } = {}) {
   const params = new URLSearchParams({
     page: String(page),
     perPage: String(perPage)
   });
-  if (q) params.set('q', q);
+  if (query) params.set('q', query);
   if (location) params.set('location', location);
   if (available) params.set('available', '1');
   return parse(await fetch(`${apiBase()}/api/public/assets?${params}`));
@@ -66,8 +66,8 @@ function authHeaders(token) {
 }
 
 export async function staffListReservations(token, status = '') {
-  const q = status ? `?status=${encodeURIComponent(status)}` : '';
-  return parse(await fetch(`${apiBase()}/api/staff/reservations${q}`, {
+  const queryString = status ? `?status=${encodeURIComponent(status)}` : '';
+  return parse(await fetch(`${apiBase()}/api/staff/reservations${queryString}`, {
     headers: { Authorization: `Bearer ${token}` }
   }));
 }

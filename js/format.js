@@ -122,7 +122,7 @@ export function isCurrentMonth(iso) {
 
 export function uniqueSorted(values) {
   return [...new Set(values.filter((value) => !isBlank(value)).map((value) => String(value).trim()))]
-    .sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+    .sort((left, right) => left.localeCompare(right, 'zh-Hant'));
 }
 
 export function auditStatusClass(status) {

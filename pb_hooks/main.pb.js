@@ -14,8 +14,8 @@
  * inventory_audits, location_history, operation_logs, system_settings
  */
 
-function actorOf(e) {
-  var auth = e.auth;
+function actorOf(event) {
+  var auth = event.auth;
   if (!auth) throw new UnauthorizedError('請先登入');
   if (auth.get('active') === false) throw new ForbiddenError('此帳號已停用，請聯繫管理者');
   return auth;
@@ -40,9 +40,9 @@ function displayName(auth) {
   return String(auth.get('name') || auth.get('email') || '使用者');
 }
 
-function bodyOf(e) {
+function bodyOf(event) {
   try {
-    return e.requestInfo().body || {};
+    return event.requestInfo().body || {};
   } catch (err) {
     return {};
   }
@@ -83,13 +83,13 @@ function nextSerial(app, collection, field, prefix) {
   } catch (err) {
     list = [];
   }
-  var n = 1;
+  var serial = 1;
   if (list.length) {
     var last = String(list[0].get(field) || '');
     var parsed = parseInt(last.slice(-4), 10);
-    if (!isNaN(parsed)) n = parsed + 1;
+    if (!isNaN(parsed)) serial = parsed + 1;
   }
-  return prefix + String(n).padStart(4, '0');
+  return prefix + String(serial).padStart(4, '0');
 }
 
 function nextLoanNumber(app) {
@@ -136,8 +136,8 @@ function openLoansForAsset(app, assetId, exceptId) {
   var list = app.findRecordsByFilter('loan_records', filter, '', 50, 0, { id: assetId });
   if (!exceptId) return list;
   var out = [];
-  for (var i = 0; i < list.length; i++) {
-    if (list[i].id !== exceptId) out.push(list[i]);
+  for (var loanIndex = 0; loanIndex < list.length; loanIndex++) {
+    if (list[loanIndex].id !== exceptId) out.push(list[loanIndex]);
   }
   return out;
 }
@@ -148,8 +148,8 @@ function overlappingReservations(app, assetId, startAt, endAt, exceptId) {
   var start = new Date(startAt).getTime();
   var end = new Date(endAt).getTime();
   var out = [];
-  for (var i = 0; i < list.length; i++) {
-    var row = list[i];
+  for (var reservationIndex = 0; reservationIndex < list.length; reservationIndex++) {
+    var row = list[reservationIndex];
     if (exceptId && row.id === exceptId) continue;
     var oldStart = new Date(row.get('start_at')).getTime();
     var oldEnd = new Date(row.get('end_at')).getTime();
@@ -874,8 +874,8 @@ function dashboardPayload(app, auth) {
     maintenance: 0,
     lost: 0
   };
-  for (var i = 0; i < assets.length; i++) {
-    var st = assets[i].get('availability_status');
+  for (var assetIndex = 0; assetIndex < assets.length; assetIndex++) {
+    var st = assets[assetIndex].get('availability_status');
     if (counts[st] != null) counts[st]++;
   }
 
@@ -883,8 +883,8 @@ function dashboardPayload(app, auth) {
   var now = new Date();
   var today = now.toISOString().slice(0, 10);
   var loanStats = { open: 0, pending: 0, overdue: 0, due_today: 0, checked_out: 0 };
-  for (var j = 0; j < loans.length; j++) {
-    var loan = loans[j];
+  for (var loanIndex = 0; loanIndex < loans.length; loanIndex++) {
+    var loan = loans[loanIndex];
     var ls = loan.get('status');
     if (ls === 'pending') loanStats.pending++;
     if (ls === 'pending' || ls === 'approved' || ls === 'checked_out' || ls === 'overdue' || ls === 'return_pending') {
@@ -909,9 +909,9 @@ function dashboardPayload(app, auth) {
     0
   );
   var resStats = { pending: 0, approved: 0 };
-  for (var k = 0; k < reservations.length; k++) {
-    if (reservations[k].get('status') === 'pending') resStats.pending++;
-    if (reservations[k].get('status') === 'approved') resStats.approved++;
+  for (var reservationIndex = 0; reservationIndex < reservations.length; reservationIndex++) {
+    if (reservations[reservationIndex].get('status') === 'pending') resStats.pending++;
+    if (reservations[reservationIndex].get('status') === 'approved') resStats.approved++;
   }
 
   var monthPrefix = now.toISOString().slice(0, 7);
@@ -939,30 +939,30 @@ function dashboardPayload(app, auth) {
   };
 }
 
-function handleLoanRequest(e) {
-  var auth = actorOf(e);
-  var data = bodyOf(e);
+function handleLoanRequest(event) {
+  var auth = actorOf(event);
+  var data = bodyOf(event);
   var rec = $app.runInTransaction(function (txApp) {
     return createPendingLoan(txApp, auth, data);
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleLoanCheckout(e) {
-  var auth = actorOf(e);
-  var data = bodyOf(e);
+function handleLoanCheckout(event) {
+  var auth = actorOf(event);
+  var data = bodyOf(event);
   var loanId = data.loan_id || data.id || data.loan;
   var rec = $app.runInTransaction(function (txApp) {
     if (loanId) return performCheckoutExisting(txApp, auth, requireLoan(txApp, loanId));
     return createCheckoutLoan(txApp, auth, data);
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleLoanApprove(e) {
-  var auth = actorOf(e);
+function handleLoanApprove(event) {
+  var auth = actorOf(event);
   if (!isStaff(auth)) throw new ForbiddenError('沒有核准權限');
-  var id = e.request.pathValue('id');
+  var id = event.request.pathValue('id');
   var rec = $app.runInTransaction(function (txApp) {
     var loan = requireLoan(txApp, id);
     if (loan.get('status') !== 'pending') throw new BadRequestError('僅能核准待審核的申請');
@@ -983,15 +983,15 @@ function handleLoanApprove(e) {
     });
     return loan;
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleLoanReject(e) {
-  var auth = actorOf(e);
+function handleLoanReject(event) {
+  var auth = actorOf(event);
   if (!isStaff(auth)) throw new ForbiddenError('沒有拒絕權限');
-  var reason = trim(bodyOf(e).reason);
+  var reason = trim(bodyOf(event).reason);
   if (!reason) throw new BadRequestError('請填寫拒絕原因');
-  var id = e.request.pathValue('id');
+  var id = event.request.pathValue('id');
   var rec = $app.runInTransaction(function (txApp) {
     var loan = requireLoan(txApp, id);
     if (loan.get('status') !== 'pending' && loan.get('status') !== 'approved') {
@@ -1014,12 +1014,12 @@ function handleLoanReject(e) {
     });
     return loan;
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleLegacyLoansCreate(e) {
-  var auth = actorOf(e);
-  var data = bodyOf(e);
+function handleLegacyLoansCreate(event) {
+  var auth = actorOf(event);
+  var data = bodyOf(event);
   var settings = settingsRecord($app);
   var asRequest = boolFrom(data.as_request, false) || boolFrom(data.request_only, false);
   if (!asRequest && data.mode === 'request') asRequest = true;
@@ -1028,38 +1028,38 @@ function handleLegacyLoansCreate(e) {
     if (asRequest) return createPendingLoan(txApp, auth, data);
     return createCheckoutLoan(txApp, auth, data);
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleLegacyLoanCheckout(e) {
-  var auth = actorOf(e);
-  var id = e.request.pathValue('id');
+function handleLegacyLoanCheckout(event) {
+  var auth = actorOf(event);
+  var id = event.request.pathValue('id');
   var rec = $app.runInTransaction(function (txApp) {
     return performCheckoutExisting(txApp, auth, requireLoan(txApp, id));
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleLegacyLoanReturn(e) {
-  var auth = actorOf(e);
-  var data = bodyOf(e);
-  var id = e.request.pathValue('id');
+function handleLegacyLoanReturn(event) {
+  var auth = actorOf(event);
+  var data = bodyOf(event);
+  var id = event.request.pathValue('id');
   var rec = $app.runInTransaction(function (txApp) {
     return completeReturn(txApp, auth, requireLoan(txApp, id), data);
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleLegacyReturnRequest(e) {
-  var auth = actorOf(e);
-  var data = bodyOf(e);
-  var id = e.request.pathValue('id');
+function handleLegacyReturnRequest(event) {
+  var auth = actorOf(event);
+  var data = bodyOf(event);
+  var id = event.request.pathValue('id');
   var settings = settingsRecord($app);
   if (!isStaff(auth) && settings.get('allow_self_checkout') === true) {
     var done = $app.runInTransaction(function (txApp) {
       return completeReturn(txApp, auth, requireLoan(txApp, id), data);
     });
-    return e.json(200, exportRec(done));
+    return event.json(200, exportRec(done));
   }
   var rec = $app.runInTransaction(function (txApp) {
     var loan = requireLoan(txApp, id);
@@ -1084,63 +1084,63 @@ function handleLegacyReturnRequest(e) {
     });
     return loan;
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleReservationCreate(e) {
-  var auth = actorOf(e);
-  var data = bodyOf(e);
+function handleReservationCreate(event) {
+  var auth = actorOf(event);
+  var data = bodyOf(event);
   var rec = $app.runInTransaction(function (txApp) {
     return createReservation(txApp, auth, data);
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleReservationApprove(e) {
-  var auth = actorOf(e);
-  var id = e.request.pathValue('id');
+function handleReservationApprove(event) {
+  var auth = actorOf(event);
+  var id = event.request.pathValue('id');
   var rec = $app.runInTransaction(function (txApp) {
     return approveReservation(txApp, auth, requireReservation(txApp, id));
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleReservationReject(e) {
-  var auth = actorOf(e);
-  var id = e.request.pathValue('id');
-  var reason = bodyOf(e).reason;
+function handleReservationReject(event) {
+  var auth = actorOf(event);
+  var id = event.request.pathValue('id');
+  var reason = bodyOf(event).reason;
   var rec = $app.runInTransaction(function (txApp) {
     return rejectReservation(txApp, auth, requireReservation(txApp, id), reason);
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleReservationCheckout(e) {
-  var auth = actorOf(e);
-  var id = e.request.pathValue('id');
-  var data = bodyOf(e);
+function handleReservationCheckout(event) {
+  var auth = actorOf(event);
+  var id = event.request.pathValue('id');
+  var data = bodyOf(event);
   var result = $app.runInTransaction(function (txApp) {
     return checkoutReservation(txApp, auth, requireReservation(txApp, id), data);
   });
-  return e.json(200, {
+  return event.json(200, {
     reservation: exportRec(result.reservation),
     loan: exportRec(result.loan)
   });
 }
 
-function handleReservationCancel(e) {
-  var auth = actorOf(e);
-  var id = e.request.pathValue('id');
+function handleReservationCancel(event) {
+  var auth = actorOf(event);
+  var id = event.request.pathValue('id');
   var rec = $app.runInTransaction(function (txApp) {
     return cancelReservation(txApp, auth, requireReservation(txApp, id));
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleUsage(e) {
-  var auth = actorOf(e);
+function handleUsage(event) {
+  var auth = actorOf(event);
   if (!isStaff(auth)) throw new ForbiddenError('沒有登記使用的權限');
-  var data = bodyOf(e);
+  var data = bodyOf(event);
   var assetId = data.asset_id || data.asset;
   if (!assetId) throw new BadRequestError('請指定財產');
   if (!trim(data.user_name)) throw new BadRequestError('請填寫使用人');
@@ -1154,7 +1154,7 @@ function handleUsage(e) {
   }
 
   var existing = findUsageByIdempotency($app, key);
-  if (existing) return e.json(200, exportRec(existing));
+  if (existing) return event.json(200, exportRec(existing));
 
   var usageType = data.usage_type || (trim(data.department) ? 'on_site' : 'admin_record');
   if (usageType !== 'checkout' && usageType !== 'on_site' && usageType !== 'reservation_checkout' && usageType !== 'admin_record') {
@@ -1177,71 +1177,71 @@ function handleUsage(e) {
       reservation: data.reservation_id || data.reservation
     });
   });
-  return e.json(200, exportRec(result.record));
+  return event.json(200, exportRec(result.record));
 }
 
-function handleAudits(e) {
-  var auth = actorOf(e);
-  var data = bodyOf(e);
+function handleAudits(event) {
+  var auth = actorOf(event);
+  var data = bodyOf(event);
   var rec = $app.runInTransaction(function (txApp) {
     return createAudit(txApp, auth, data);
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleAssetLocation(e) {
-  var auth = actorOf(e);
-  var data = bodyOf(e);
-  var id = e.request.pathValue('id');
+function handleAssetLocation(event) {
+  var auth = actorOf(event);
+  var data = bodyOf(event);
+  var id = event.request.pathValue('id');
   var asset = $app.runInTransaction(function (txApp) {
     return updateAssetLocation(txApp, auth, id, data);
   });
-  return e.json(200, exportRec(asset));
+  return event.json(200, exportRec(asset));
 }
 
-function handleAssetActive(e) {
-  var auth = actorOf(e);
-  var data = bodyOf(e);
-  var id = e.request.pathValue('id');
+function handleAssetActive(event) {
+  var auth = actorOf(event);
+  var data = bodyOf(event);
+  var id = event.request.pathValue('id');
   var asset = $app.runInTransaction(function (txApp) {
     return setAssetActive(txApp, auth, id, data);
   });
-  return e.json(200, exportRec(asset));
+  return event.json(200, exportRec(asset));
 }
 
-function handleSettings(e) {
-  var auth = actorOf(e);
-  var data = bodyOf(e);
+function handleSettings(event) {
+  var auth = actorOf(event);
+  var data = bodyOf(event);
   var rec = $app.runInTransaction(function (txApp) {
     return updateSettings(txApp, auth, data);
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleUsers(e) {
-  var auth = actorOf(e);
-  var data = bodyOf(e);
-  var id = e.request.pathValue('id');
+function handleUsers(event) {
+  var auth = actorOf(event);
+  var data = bodyOf(event);
+  var id = event.request.pathValue('id');
   var rec = $app.runInTransaction(function (txApp) {
     return updateUser(txApp, auth, id, data);
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
-function handleDashboard(e) {
-  var auth = actorOf(e);
-  return e.json(200, dashboardPayload($app, auth));
+function handleDashboard(event) {
+  var auth = actorOf(event);
+  return event.json(200, dashboardPayload($app, auth));
 }
 
-function handleLoanReturnNew(e) {
-  var auth = actorOf(e);
-  var data = bodyOf(e);
+function handleLoanReturnNew(event) {
+  var auth = actorOf(event);
+  var data = bodyOf(event);
   var loanId = data.loan_id || data.id || data.loan;
   if (!loanId) throw new BadRequestError('請指定借用紀錄');
   var rec = $app.runInTransaction(function (txApp) {
     return completeReturn(txApp, auth, requireLoan(txApp, loanId), data);
   });
-  return e.json(200, exportRec(rec));
+  return event.json(200, exportRec(rec));
 }
 
 // ---- Primary routes (/api/hkproperty/...) ----
@@ -1279,18 +1279,18 @@ routerAdd('POST', '/api/hkp/assets/{id}/active', handleAssetActive, $apis.requir
 routerAdd('POST', '/api/hkp/settings', handleSettings, $apis.requireAuth());
 routerAdd('POST', '/api/hkp/users/{id}', handleUsers, $apis.requireAuth());
 
-onRecordCreateRequest(function (e) {
-  if (e.collection.name !== 'users') {
-    e.next();
+onRecordCreateRequest(function (event) {
+  if (event.collection.name !== 'users') {
+    event.next();
     return;
   }
-  if (!e.hasSuperuserAuth()) {
-    e.record.set('role', 'borrower');
-    e.record.set('active', true);
-    if (!e.record.get('name')) {
-      var email = String(e.record.get('email') || '');
-      e.record.set('name', email.split('@')[0] || '使用者');
+  if (!event.hasSuperuserAuth()) {
+    event.record.set('role', 'borrower');
+    event.record.set('active', true);
+    if (!event.record.get('name')) {
+      var email = String(event.record.get('email') || '');
+      event.record.set('name', email.split('@')[0] || '使用者');
     }
   }
-  e.next();
+  event.next();
 }, 'users');

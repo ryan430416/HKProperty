@@ -47,7 +47,7 @@ function publicNumber() {
   const stamp = dayKey(new Date()).replace(/-/g, '');
   const bytes = new Uint8Array(3);
   crypto.getRandomValues(bytes);
-  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
   return `PUBLIC-${stamp}-${hex}`;
 }
 
@@ -55,7 +55,7 @@ function loanNumberFor(checkoutAt) {
   const day = dayKey(checkoutAt).replace(/-/g, '') || '00000000';
   const bytes = new Uint8Array(3);
   crypto.getRandomValues(bytes);
-  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
   return `LOAN-${day}-F${hex}`;
 }
 

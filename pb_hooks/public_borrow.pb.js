@@ -8,26 +8,26 @@
  * Do not put secrets in this file. Do not log name/phone/token.
  */
 
-routerAdd('GET', '/api/hkp/hooks-health', function (e) {
-  return e.json(200, { ok: true, hooks: 'hkp-public', api: 'v0.23+' });
+routerAdd('GET', '/api/hkp/hooks-health', function (event) {
+  return event.json(200, { ok: true, hooks: 'hkp-public', api: 'v0.23+' });
 });
 
-routerAdd('POST', '/api/hkp/public/borrow', function (e) {
-  var h = require(__hooks + '/hkp_shared.js');
+routerAdd('POST', '/api/hkp/public/borrow', function (event) {
+  var helpers = require(__hooks + '/hkp_shared.js');
   try {
-    if (h.tooMany(e)) throw new BadRequestError(h.VERIFY_FAIL);
-    var body = h.publicBody(e);
+    if (helpers.tooMany(event)) throw new BadRequestError(helpers.VERIFY_FAIL);
+    var body = helpers.publicBody(event);
     if (!body.privacyAck) throw new BadRequestError('請先勾選個資使用告知');
-    if (!body.assetId || !h.clean(body.purpose) || !body.expectedReturnAt) {
+    if (!body.assetId || !helpers.clean(body.purpose) || !body.expectedReturnAt) {
       throw new BadRequestError('請填寫完整借用資料');
     }
-    if (h.clean(body.purpose).length > 80 || h.clean(body.notes).length > 200) {
+    if (helpers.clean(body.purpose).length > 80 || helpers.clean(body.notes).length > 200) {
       throw new BadRequestError('請填寫完整借用資料');
     }
     if (new Date(body.expectedReturnAt).getTime() <= Date.now()) {
       throw new BadRequestError('預計歸還時間必須晚於現在');
     }
-    var person = h.validatePerson(body.unit, body.name, body.phone, true);
+    var person = helpers.validatePerson(body.unit, body.name, body.phone, true);
     var asset;
     try {
       asset = $app.findRecordById('hkp_assets', body.assetId);
@@ -51,154 +51,154 @@ routerAdd('POST', '/api/hkp/public/borrow', function (e) {
     if (active.length) throw new BadRequestError('此財產目前已借出或待歸還');
     var col = $app.findCollectionByNameOrId('hkp_borrow_requests');
     var rec = new Record(col);
-    var number = h.requestNumber('BR');
+    var number = helpers.requestNumber('BR');
     rec.set('request_number', number);
     rec.set('borrower_unit', person.unit);
     rec.set('borrower_name', person.name);
-    rec.set('borrower_name_hash', h.tokenHash(person.name));
+    rec.set('borrower_name_hash', helpers.tokenHash(person.name));
     rec.set('borrower_phone', person.phone);
     rec.set('asset', body.assetId);
-    rec.set('purpose', h.clean(body.purpose));
+    rec.set('purpose', helpers.clean(body.purpose));
     rec.set('requested_at', new Date().toISOString());
     rec.set('expected_return_at', body.expectedReturnAt);
     rec.set('status', 'pending');
-    rec.set('public_token_hash', h.tokenHash(body.token));
-    rec.set('notes', h.clean(body.notes));
-    rec.set('checkout_condition', h.clean(body.condition));
+    rec.set('public_token_hash', helpers.tokenHash(body.token));
+    rec.set('notes', helpers.clean(body.notes));
+    rec.set('checkout_condition', helpers.clean(body.condition));
     rec.set('privacy_ack', true);
     $app.save(rec);
-    h.safeLog('public_borrow_created', { requestNumber: number, assetId: String(body.assetId) });
-    return e.json(200, { requestNumber: number });
+    helpers.safeLog('public_borrow_created', { requestNumber: number, assetId: String(body.assetId) });
+    return event.json(200, { requestNumber: number });
   } catch (err) {
-    h.safeLog('public_borrow_error', { status: err && err.status ? err.status : 500 });
+    helpers.safeLog('public_borrow_error', { status: err && err.status ? err.status : 500 });
     throw err;
   }
 });
 
-routerAdd('POST', '/api/hkp/public/reserve', function (e) {
-  var h = require(__hooks + '/hkp_shared.js');
+routerAdd('POST', '/api/hkp/public/reserve', function (event) {
+  var helpers = require(__hooks + '/hkp_shared.js');
   try {
-    if (h.tooMany(e)) throw new BadRequestError(h.VERIFY_FAIL);
-    var body = h.publicBody(e);
+    if (helpers.tooMany(event)) throw new BadRequestError(helpers.VERIFY_FAIL);
+    var body = helpers.publicBody(event);
     if (!body.privacyAck) throw new BadRequestError('請先勾選個資使用告知');
     if (!body.assetId) throw new BadRequestError('請填寫完整借用資料');
-    var person = h.validatePerson(body.unit, body.name, body.phone, true);
-    var slots = h.hourSlots(body.startAt, body.endAt);
+    var person = helpers.validatePerson(body.unit, body.name, body.phone, true);
+    var slots = helpers.hourSlots(body.startAt, body.endAt);
     try {
       $app.findRecordById('hkp_assets', body.assetId);
     } catch (err) {
       throw new BadRequestError('找不到財產');
     }
     var col = $app.findCollectionByNameOrId('hkp_time_locks');
-    var number = h.requestNumber('RV');
+    var number = helpers.requestNumber('RV');
     var created = [];
     try {
-      for (var i = 0; i < slots.length; i++) {
+      for (var slotIndex = 0; slotIndex < slots.length; slotIndex++) {
         var rec = new Record(col);
         rec.set('reservation_number', number);
         rec.set('asset', body.assetId);
-        rec.set('slot_start', slots[i]);
+        rec.set('slot_start', slots[slotIndex]);
         rec.set('start_at', body.startAt);
         rec.set('end_at', body.endAt);
         rec.set('borrower_unit', person.unit);
         rec.set('borrower_name', person.name);
-        rec.set('borrower_name_hash', h.tokenHash(person.name));
+        rec.set('borrower_name_hash', helpers.tokenHash(person.name));
         rec.set('borrower_phone', person.phone);
-        rec.set('purpose', h.clean(body.purpose));
-        rec.set('notes', h.clean(body.notes));
+        rec.set('purpose', helpers.clean(body.purpose));
+        rec.set('notes', helpers.clean(body.notes));
         rec.set('status', 'pending');
-        rec.set('public_token_hash', h.tokenHash(body.token));
+        rec.set('public_token_hash', helpers.tokenHash(body.token));
         rec.set('privacy_ack', true);
         $app.save(rec);
         created.push(rec);
       }
     } catch (err) {
-      h.releaseLocks($app, created);
+      helpers.releaseLocks($app, created);
       throw new BadRequestError('此時段與其他有效預借重疊');
     }
-    h.safeLog('public_reserve_created', { requestNumber: number, slots: slots.length });
-    return e.json(200, { requestNumber: number });
+    helpers.safeLog('public_reserve_created', { requestNumber: number, slots: slots.length });
+    return event.json(200, { requestNumber: number });
   } catch (err) {
-    h.safeLog('public_reserve_error', { status: err && err.status ? err.status : 500 });
+    helpers.safeLog('public_reserve_error', { status: err && err.status ? err.status : 500 });
     throw err;
   }
 });
 
-routerAdd('POST', '/api/hkp/public/lookup', function (e) {
-  var h = require(__hooks + '/hkp_shared.js');
+routerAdd('POST', '/api/hkp/public/lookup', function (event) {
+  var helpers = require(__hooks + '/hkp_shared.js');
   try {
-    if (h.tooMany(e)) throw new BadRequestError(h.VERIFY_FAIL);
-    var body = h.publicBody(e);
-    var rec = h.findByNumber($app, 'hkp_borrow_requests', 'request_number', h.clean(body.requestNumber))
-      || h.findByNumber($app, 'hkp_time_locks', 'reservation_number', h.clean(body.requestNumber));
-    if (!rec || !h.identityMatches(rec, body.name, body.phone, body.token)) {
-      h.noteFail(e);
-      throw new BadRequestError(h.VERIFY_FAIL);
+    if (helpers.tooMany(event)) throw new BadRequestError(helpers.VERIFY_FAIL);
+    var body = helpers.publicBody(event);
+    var rec = helpers.findByNumber($app, 'hkp_borrow_requests', 'request_number', helpers.clean(body.requestNumber))
+      || helpers.findByNumber($app, 'hkp_time_locks', 'reservation_number', helpers.clean(body.requestNumber));
+    if (!rec || !helpers.identityMatches(rec, body.name, body.phone, body.token)) {
+      helpers.noteFail(event);
+      throw new BadRequestError(helpers.VERIFY_FAIL);
     }
-    return e.json(200, {
+    return event.json(200, {
       requestNumber: rec.get('request_number') || rec.get('reservation_number'),
       status: rec.get('status'),
-      phoneMasked: h.maskPhone(rec.get('borrower_phone')),
+      phoneMasked: helpers.maskPhone(rec.get('borrower_phone')),
       purpose: rec.get('purpose') || ''
     });
   } catch (err) {
-    h.safeLog('public_lookup_error', { status: err && err.status ? err.status : 500 });
+    helpers.safeLog('public_lookup_error', { status: err && err.status ? err.status : 500 });
     throw err;
   }
 });
 
-routerAdd('POST', '/api/hkp/public/cancel', function (e) {
-  var h = require(__hooks + '/hkp_shared.js');
+routerAdd('POST', '/api/hkp/public/cancel', function (event) {
+  var helpers = require(__hooks + '/hkp_shared.js');
   try {
-    if (h.tooMany(e)) throw new BadRequestError(h.VERIFY_FAIL);
-    var body = h.publicBody(e);
-    var number = h.clean(body.requestNumber);
+    if (helpers.tooMany(event)) throw new BadRequestError(helpers.VERIFY_FAIL);
+    var body = helpers.publicBody(event);
+    var number = helpers.clean(body.requestNumber);
     var locks = $app.findRecordsByFilter('hkp_time_locks', 'reservation_number = {:n} && status = "pending"', '', 200, 0, { n: number });
     var sample = locks.length ? locks[0] : null;
-    if (!sample || !h.identityMatches(sample, body.name, body.phone, body.token) || sample.get('status') !== 'pending') {
-      h.noteFail(e);
-      throw new BadRequestError(h.VERIFY_FAIL);
+    if (!sample || !helpers.identityMatches(sample, body.name, body.phone, body.token) || sample.get('status') !== 'pending') {
+      helpers.noteFail(event);
+      throw new BadRequestError(helpers.VERIFY_FAIL);
     }
-    h.releaseLocks($app, locks);
-    h.safeLog('public_cancel_ok', { requestNumber: number });
-    return e.json(200, { ok: true });
+    helpers.releaseLocks($app, locks);
+    helpers.safeLog('public_cancel_ok', { requestNumber: number });
+    return event.json(200, { ok: true });
   } catch (err) {
-    h.safeLog('public_cancel_error', { status: err && err.status ? err.status : 500 });
+    helpers.safeLog('public_cancel_error', { status: err && err.status ? err.status : 500 });
     throw err;
   }
 });
 
-routerAdd('POST', '/api/hkp/public/return', function (e) {
-  var h = require(__hooks + '/hkp_shared.js');
+routerAdd('POST', '/api/hkp/public/return', function (event) {
+  var helpers = require(__hooks + '/hkp_shared.js');
   try {
-    if (h.tooMany(e)) throw new BadRequestError(h.VERIFY_FAIL);
-    var body = h.publicBody(e);
-    h.validatePerson(body.unit || '歸還', body.name, body.phone, false);
-    var rec = h.findByNumber($app, 'hkp_borrow_requests', 'request_number', h.clean(body.requestNumber));
-    if (!rec || !h.identityMatches(rec, body.name, body.phone, body.token) || rec.get('status') !== 'borrowed') {
-      h.noteFail(e);
-      throw new BadRequestError(h.VERIFY_FAIL);
+    if (helpers.tooMany(event)) throw new BadRequestError(helpers.VERIFY_FAIL);
+    var body = helpers.publicBody(event);
+    helpers.validatePerson(body.unit || '歸還', body.name, body.phone, false);
+    var rec = helpers.findByNumber($app, 'hkp_borrow_requests', 'request_number', helpers.clean(body.requestNumber));
+    if (!rec || !helpers.identityMatches(rec, body.name, body.phone, body.token) || rec.get('status') !== 'borrowed') {
+      helpers.noteFail(event);
+      throw new BadRequestError(helpers.VERIFY_FAIL);
     }
-    if (h.clean(body.propertyId)) {
+    if (helpers.clean(body.propertyId)) {
       var asset;
       try {
         asset = $app.findRecordById('hkp_assets', rec.get('asset'));
       } catch (err) {
-        h.noteFail(e);
-        throw new BadRequestError(h.VERIFY_FAIL);
+        helpers.noteFail(event);
+        throw new BadRequestError(helpers.VERIFY_FAIL);
       }
-      if (String(asset.get('property_id') || '') !== h.clean(body.propertyId)) {
-        h.noteFail(e);
-        throw new BadRequestError(h.VERIFY_FAIL);
+      if (String(asset.get('property_id') || '') !== helpers.clean(body.propertyId)) {
+        helpers.noteFail(event);
+        throw new BadRequestError(helpers.VERIFY_FAIL);
       }
     }
-    if (!h.clean(body.condition)) throw new BadRequestError('請填寫物品歸還狀況');
+    if (!helpers.clean(body.condition)) throw new BadRequestError('請填寫物品歸還狀況');
     rec.set('status', 'return_pending');
     $app.save(rec);
-    h.safeLog('public_return_ok', { requestNumber: rec.get('request_number') });
-    return e.json(200, { ok: true });
+    helpers.safeLog('public_return_ok', { requestNumber: rec.get('request_number') });
+    return event.json(200, { ok: true });
   } catch (err) {
-    h.safeLog('public_return_error', { status: err && err.status ? err.status : 500 });
+    helpers.safeLog('public_return_error', { status: err && err.status ? err.status : 500 });
     throw err;
   }
 });

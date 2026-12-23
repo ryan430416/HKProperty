@@ -53,14 +53,14 @@ export function toRocDate(value) {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) {
     const text = String(value).trim();
-    const m = text.match(/^(\d{2,3})\/(\d{1,2})\/(\d{1,2})$/);
-    if (m) return `${m[1].padStart(3, '0')}/${m[2].padStart(2, '0')}/${m[3].padStart(2, '0')}`;
+    const match = text.match(/^(\d{2,3})\/(\d{1,2})\/(\d{1,2})$/);
+    if (match) return `${match[1].padStart(3, '0')}/${match[2].padStart(2, '0')}/${match[3].padStart(2, '0')}`;
     return text;
   }
-  const y = date.getFullYear() - 1911;
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const dd = String(date.getDate()).padStart(2, '0');
-  return `${String(y).padStart(3, '0')}/${mm}/${dd}`;
+  const rocYear = date.getFullYear() - 1911;
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${String(rocYear).padStart(3, '0')}/${month}/${day}`;
 }
 
 export function rocYearRange(rocYear) {
@@ -89,16 +89,16 @@ function wrapByWidth(font, text, size, maxWidth) {
   return lines.length ? lines : [''];
 }
 
-function drawLine(page, x1, y1, x2, y2) {
-  page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: 0.8, color: LINE });
+function drawLine(page, startX, startY, endX, endY) {
+  page.drawLine({ start: { x: startX, y: startY }, end: { x: endX, y: endY }, thickness: 0.8, color: LINE });
 }
 
-function drawRect(page, x, y, w, h, { fill = null, border = true } = {}) {
+function drawRect(page, left, bottom, width, height, { fill = null, border = true } = {}) {
   page.drawRectangle({
-    x,
-    y,
-    width: w,
-    height: h,
+    x: left,
+    y: bottom,
+    width,
+    height,
     borderWidth: border ? 0.8 : 0,
     borderColor: border ? LINE : undefined,
     color: fill || undefined,
@@ -106,19 +106,19 @@ function drawRect(page, x, y, w, h, { fill = null, border = true } = {}) {
   });
 }
 
-function drawCentered(page, font, text, x, width, y, size = FONT_SIZE) {
-  const tw = font.widthOfTextAtSize(text, size);
+function drawCentered(page, font, text, left, width, baseline, size = FONT_SIZE) {
+  const textWidth = font.widthOfTextAtSize(text, size);
   page.drawText(text, {
-    x: x + Math.max(0, (width - tw) / 2),
-    y,
+    x: left + Math.max(0, (width - textWidth) / 2),
+    y: baseline,
     size,
     font,
     color: LINE
   });
 }
 
-function drawLeft(page, font, text, x, y, size = FONT_SIZE) {
-  page.drawText(String(text || ''), { x, y, size, font, color: LINE });
+function drawLeft(page, font, text, left, baseline, size = FONT_SIZE) {
+  page.drawText(String(text || ''), { x: left, y: baseline, size, font, color: LINE });
 }
 
 function personLabel(row) {
@@ -142,8 +142,8 @@ function drawAssetHeader(page, font, asset) {
   ];
   // Baselines measured from sample (page-top y → pdf-lib y).
   const baselines = [88.9, 109.8, 130.7, 159.5];
-  lines.forEach((line, i) => {
-    drawLeft(page, font, line, MARGIN_X + 5.6, PAGE.height - baselines[i]);
+  lines.forEach((line, lineIndex) => {
+    drawLeft(page, font, line, MARGIN_X + 5.6, PAGE.height - baselines[lineIndex]);
   });
 }
 
@@ -155,8 +155,8 @@ function drawTableHeader(page, font) {
     fill: HEADER_FILL,
     border: true
   });
-  [COL.seqRight, COL.borrowRight, COL.returnRight, COL.purposeRight].forEach((x) => {
-    drawLine(page, x, bottom, x, top);
+  [COL.seqRight, COL.borrowRight, COL.returnRight, COL.purposeRight].forEach((columnX) => {
+    drawLine(page, columnX, bottom, columnX, top);
   });
   drawCentered(page, font, '序', COL.seqLeft, COL.seqRight - COL.seqLeft, bottom + 12);
   drawCentered(page, font, '借用日期', COL.seqRight, COL.borrowRight - COL.seqRight, bottom + 12);
@@ -170,8 +170,8 @@ function drawTableHeader(page, font) {
 function drawRowGrid(page, top, height) {
   const bottom = top - height;
   drawRect(page, COL.seqLeft, bottom, TABLE_RIGHT - COL.seqLeft, height);
-  [COL.seqRight, COL.borrowRight, COL.returnRight, COL.purposeRight].forEach((x) => {
-    drawLine(page, x, bottom, x, top);
+  [COL.seqRight, COL.borrowRight, COL.returnRight, COL.purposeRight].forEach((columnX) => {
+    drawLine(page, columnX, bottom, columnX, top);
   });
 }
 
@@ -183,11 +183,11 @@ function drawDataRow(page, font, row, top, height, seq, purposeLines, personLine
   drawCentered(page, font, toRocDate(row.returnedAt), COL.borrowRight, COL.returnRight - COL.borrowRight, centerY);
 
   const firstLineY = top - (DATA_ROW_H - 28);
-  purposeLines.forEach((line, i) => {
-    drawLeft(page, font, line, COL.returnRight + 5, firstLineY - i * LINE_HEIGHT);
+  purposeLines.forEach((line, lineIndex) => {
+    drawLeft(page, font, line, COL.returnRight + 5, firstLineY - lineIndex * LINE_HEIGHT);
   });
-  personLines.forEach((line, i) => {
-    drawLeft(page, font, line, COL.purposeRight + 5, firstLineY - i * LINE_HEIGHT);
+  personLines.forEach((line, lineIndex) => {
+    drawLeft(page, font, line, COL.purposeRight + 5, firstLineY - lineIndex * LINE_HEIGHT);
   });
 }
 
@@ -215,7 +215,7 @@ async function embedKaiFont(pdf, fontBytes) {
 export async function buildUsageLogPdf({ groups, fontBytes, rocYear }) {
   const pdf = await PDFDocument.create();
   const font = await embedKaiFont(pdf, fontBytes ? new Uint8Array(fontBytes) : null);
-  const list = Array.isArray(groups) ? groups.filter((g) => g?.asset && Array.isArray(g.rows)) : [];
+  const list = Array.isArray(groups) ? groups.filter((group) => group?.asset && Array.isArray(group.rows)) : [];
 
   if (!list.length) {
     const page = pdf.addPage([PAGE.width, PAGE.height]);
@@ -260,9 +260,9 @@ export async function fetchKaiFontBytes(baseUrl = '') {
 export function downloadPdfBytes(bytes, filename) {
   const blob = new Blob([bytes], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
+  const downloadLink = document.createElement('a');
+  downloadLink.href = url;
+  downloadLink.download = filename;
+  downloadLink.click();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }

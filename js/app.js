@@ -265,11 +265,11 @@ function matchesFilters(item, filters) {
 
 function sortItems(list, sort) {
   const copy = list.slice();
-  copy.sort((a, b) => {
-    if (sort === 'name') return a.name.localeCompare(b.name, 'zh-Hant') || a.propertyId.localeCompare(b.propertyId);
-    if (sort === 'useCount') return b.useCount - a.useCount || a.propertyId.localeCompare(b.propertyId);
-    if (sort === 'lastAuditAt') return String(b.lastAuditAt || '').localeCompare(String(a.lastAuditAt || '')) || a.propertyId.localeCompare(b.propertyId);
-    return a.propertyId.localeCompare(b.propertyId, undefined, { numeric: true });
+  copy.sort((leftItem, rightItem) => {
+    if (sort === 'name') return leftItem.name.localeCompare(rightItem.name, 'zh-Hant') || leftItem.propertyId.localeCompare(rightItem.propertyId);
+    if (sort === 'useCount') return rightItem.useCount - leftItem.useCount || leftItem.propertyId.localeCompare(rightItem.propertyId);
+    if (sort === 'lastAuditAt') return String(rightItem.lastAuditAt || '').localeCompare(String(leftItem.lastAuditAt || '')) || leftItem.propertyId.localeCompare(rightItem.propertyId);
+    return leftItem.propertyId.localeCompare(rightItem.propertyId, undefined, { numeric: true });
   });
   return copy;
 }
@@ -311,8 +311,8 @@ function pagerHTML(id, data) {
   let to = Math.min(data.pages, from + windowSize - 1);
   from = Math.max(1, to - windowSize + 1);
   if (from > 1) buttons.push(`<button type="button" data-page-target="${id}" data-page="1">1</button>`);
-  for (let i = from; i <= to; i += 1) {
-    buttons.push(`<button type="button" class="${i === data.page ? 'active' : ''}" data-page-target="${id}" data-page="${i}">${i}</button>`);
+  for (let pageNumber = from; pageNumber <= to; pageNumber += 1) {
+    buttons.push(`<button type="button" class="${pageNumber === data.page ? 'active' : ''}" data-page-target="${id}" data-page="${pageNumber}">${pageNumber}</button>`);
   }
   if (to < data.pages) buttons.push(`<button type="button" data-page-target="${id}" data-page="${data.pages}">${data.pages}</button>`);
   buttons.push(`<button type="button" data-page-target="${id}" data-page="next" ${data.page === data.pages ? 'disabled' : ''}>下一頁</button>`);
@@ -431,7 +431,7 @@ function renderDashboard() {
 
   const returns = listLoans()
     .filter((loan) => loan.returnedAt)
-    .sort((a, b) => new Date(b.returnedAt) - new Date(a.returnedAt))
+    .sort((leftLoan, rightLoan) => new Date(rightLoan.returnedAt) - new Date(leftLoan.returnedAt))
     .slice(0, 5);
   $('recentReturns').innerHTML = feedHTML(returns, '尚無歸還紀錄', (loan) => `
     <strong>${esc(loan.propertyName)} · ${esc(loan.propertyId)}</strong>
@@ -553,7 +553,7 @@ function renderLoans() {
     <article class="stat-card"><small>${label}</small><strong>${value}</strong><em>${unit}</em></article>
   `).join('');
 
-  const q = $('loanQuery').value.trim().toLowerCase();
+  const query = $('loanQuery').value.trim().toLowerCase();
   const mode = $('loanStatusFilter').value;
   let title = '目前借出中';
   let rows = [];
@@ -565,8 +565,8 @@ function renderLoans() {
   } else if (mode === 'available' || mode === 'maintenance') {
     title = mode === 'available' ? '可借用財產' : '維修中財產';
     rows = listItems().filter((item) => item.availabilityStatus === mode).filter((item) => {
-      if (!q) return true;
-      return [item.propertyId, item.name, item.location].join(' ').toLowerCase().includes(q);
+      if (!query) return true;
+      return [item.propertyId, item.name, item.location].join(' ').toLowerCase().includes(query);
     });
     const data = paginate(rows, state.loanPage);
     state.loanPage = data.page;
@@ -607,8 +607,8 @@ function renderLoans() {
       title = '目前借出中';
     }
   }
-  if (q) {
-    loans = loans.filter((loan) => [loan.propertyId, loan.propertyName, loan.borrowerName, loan.borrowerDepartment, loan.id].join(' ').toLowerCase().includes(q));
+  if (query) {
+    loans = loans.filter((loan) => [loan.propertyId, loan.propertyName, loan.borrowerName, loan.borrowerDepartment, loan.id].join(' ').toLowerCase().includes(query));
   }
   const data = paginate(loans, state.loanPage);
   state.loanPage = data.page;
@@ -620,7 +620,7 @@ function renderLoans() {
 }
 
 function filteredHistoryLoans() {
-  const q = $('histQuery').value.trim().toLowerCase();
+  const query = $('histQuery').value.trim().toLowerCase();
   const propertyId = $('histProperty').value.trim();
   const borrower = $('histBorrower').value.trim().toLowerCase();
   const status = $('histStatus').value;
@@ -628,7 +628,7 @@ function filteredHistoryLoans() {
   const to = $('histTo').value ? new Date(`${$('histTo').value}T23:59:59`) : null;
   return listLoans().filter((loan) => {
     const hay = [loan.id, loan.propertyName, loan.propertyId, loan.borrowerName, loan.borrowerId, loan.purpose, loan.note].join(' ').toLowerCase();
-    if (q && !hay.includes(q)) return false;
+    if (query && !hay.includes(query)) return false;
     if (propertyId && loan.propertyId !== propertyId) return false;
     if (borrower && !loan.borrowerName.toLowerCase().includes(borrower)) return false;
     const shown = displayLoanStatus(loan);
@@ -700,7 +700,7 @@ async function renderAuditPage() {
   const token = staffToken();
   try {
     const sessions = await inventoryListSessions(token);
-    const open = (sessions.items || []).filter((s) => s.status === 'open');
+    const open = (sessions.items || []).filter((session) => session.status === 'open');
     const current = open[0] || (sessions.items || [])[0];
     if (!current) {
       if (summary) summary.textContent = '尚無盤點批次';
@@ -720,10 +720,10 @@ async function renderAuditPage() {
       return;
     }
     const detail = await inventoryGetRecords(token, current.id);
-    const s = detail.summary || { assetsTotal: 0, checked: 0, unchecked: 0, abnormal: 0 };
-    const percent = s.assetsTotal ? Math.round((s.checked / s.assetsTotal) * 100) : 0;
+    const counts = detail.summary || { assetsTotal: 0, checked: 0, unchecked: 0, abnormal: 0 };
+    const percent = counts.assetsTotal ? Math.round((counts.checked / counts.assetsTotal) * 100) : 0;
     if (summary) {
-      summary.textContent = `${displayInventorySessionTitle(current.title)}｜總數 ${s.assetsTotal}｜已盤 ${s.checked}｜未盤 ${s.unchecked}｜異常 ${s.abnormal}`;
+      summary.textContent = `${displayInventorySessionTitle(current.title)}｜總數 ${counts.assetsTotal}｜已盤 ${counts.checked}｜未盤 ${counts.unchecked}｜異常 ${counts.abnormal}`;
     }
     if (bar) bar.style.width = `${percent}%`;
     list.innerHTML = `
@@ -947,10 +947,10 @@ async function renderStaffDesk() {
       const all = await staffListReservations(token, '');
       const items = all.items || [];
       const counts = {
-        pending: items.filter((r) => r.status === 'pending').length,
-        approved: items.filter((r) => r.status === 'approved').length,
-        checked_out: items.filter((r) => r.status === 'checked_out' || r.status === 'overdue').length,
-        return_requested: items.filter((r) => r.status === 'return_requested').length
+        pending: items.filter((reservation) => reservation.status === 'pending').length,
+        approved: items.filter((reservation) => reservation.status === 'approved').length,
+        checked_out: items.filter((reservation) => reservation.status === 'checked_out' || reservation.status === 'overdue').length,
+        return_requested: items.filter((reservation) => reservation.status === 'return_requested').length
       };
       list.innerHTML = `
         <div class="desk-overview">
@@ -965,7 +965,7 @@ async function renderStaffDesk() {
     const payload = await staffListReservations(token, status);
     let rows = payload.items || [];
     if (kind === 'checked_out') {
-      rows = rows.filter((r) => r.status === 'checked_out' || r.status === 'overdue');
+      rows = rows.filter((reservation) => reservation.status === 'checked_out' || reservation.status === 'overdue');
     }
     list.innerHTML = rows.length ? rows.map((row) => {
       const overdue = row.status === 'overdue' || (row.status === 'checked_out' && row.expectedReturnDate && new Date(row.expectedReturnDate) < new Date());
@@ -1111,7 +1111,7 @@ function openItem(propertyId) {
     <div class="detail-glyph">${categoryIcon(item.name, item.specification)}</div>
     ${alert}
     <dl>
-      ${fields.map(([k, v]) => `<div class="kv"><dt>${esc(k)}</dt><dd class="wrap-cell">${esc(v)}</dd></div>`).join('')}
+      ${fields.map(([label, value]) => `<div class="kv"><dt>${esc(label)}</dt><dd class="wrap-cell">${esc(value)}</dd></div>`).join('')}
     </dl>
     <div class="action-grid">
       ${staff ? loanActionButtons(item) : `<button type="button" class="primary" data-self="borrow">前往自助借用</button>`}
@@ -1357,7 +1357,7 @@ function openCheckin(propertyId) {
     ['借出時間', formatDateTime(loan.checkedOutAt)],
     ['原定歸還時間', formatDateTime(loan.expectedReturnAt)],
     ['借用用途', loan.purpose]
-  ].map(([k, v]) => `<div><strong>${esc(k)}：</strong>${esc(v)}</div>`).join('');
+  ].map(([label, value]) => `<div><strong>${esc(label)}：</strong>${esc(value)}</div>`).join('');
   $('checkinAt').value = toInputDateTime();
   $('checkinOperator').value = '管理者';
   $('checkinCondition').value = '';
@@ -1396,7 +1396,7 @@ function openLoanDetail(loanId) {
     ['歸還結果', loan.returnResult || '—'],
     ['歸還位置', loan.returnLocation || '—'],
     ['備註', displayValue(loan.note)]
-  ].map(([k, v]) => `<div class="kv"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+  ].map(([label, value]) => `<div class="kv"><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`;
   openExclusiveDialog('loanDetailDialog');
 }
 
@@ -1819,7 +1819,7 @@ function bindEvents() {
         ['預計歸還', formatDateTime(new Date(data.expectedReturnAt).toISOString())],
         ['用途', data.purpose],
         ['經手人', data.checkoutOperator]
-      ].map(([k, v]) => `<div><strong>${esc(k)}：</strong>${esc(v)}</div>`).join('');
+      ].map(([label, value]) => `<div><strong>${esc(label)}：</strong>${esc(value)}</div>`).join('');
       openExclusiveDialog('checkoutConfirmDialog');
     } catch (error) {
       toast(error.message || '請完整填寫借出資料', 'error');

@@ -53,7 +53,7 @@ function clearErrors(ids) {
 }
 
 function kv(rows) {
-  return rows.map(([k, v]) => `<div><strong>${esc(k)}：</strong>${esc(v)}</div>`).join('');
+  return rows.map(([label, value]) => `<div><strong>${esc(label)}：</strong>${esc(value)}</div>`).join('');
 }
 
 function setBorrowStep(step) {
@@ -163,21 +163,21 @@ function canStartBorrow(item) {
 function listAvailableForBorrow() {
   return listItems()
     .filter((item) => item.isActive !== false && item.isBorrowable !== false && item.availabilityStatus === AVAILABILITY.AVAILABLE)
-    .sort((a, b) => {
-      const byName = String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hant');
+    .sort((leftAsset, rightAsset) => {
+      const byName = String(leftAsset.name || '').localeCompare(String(rightAsset.name || ''), 'zh-Hant');
       if (byName) return byName;
-      return String(a.propertyId || '').localeCompare(String(b.propertyId || ''), 'zh-Hant');
+      return String(leftAsset.propertyId || '').localeCompare(String(rightAsset.propertyId || ''), 'zh-Hant');
     });
 }
 
 function filteredAvailableItems() {
-  const q = String($('ssBorrowSearch')?.value || '').trim().toLowerCase();
+  const query = String($('ssBorrowSearch')?.value || '').trim().toLowerCase();
   const location = String($('ssBorrowLocation')?.value || '').trim();
   return listAvailableForBorrow().filter((item) => {
     if (location && item.location !== location) return false;
-    if (!q) return true;
+    if (!query) return true;
     const hay = `${item.name || ''} ${item.location || ''} ${item.propertyId || ''}`.toLowerCase();
-    return hay.includes(q);
+    return hay.includes(query);
   });
 }
 
@@ -185,7 +185,7 @@ function fillBorrowLocationOptions(items) {
   const select = $('ssBorrowLocation');
   if (!select) return;
   const current = select.value;
-  const locations = [...new Set(items.map((item) => item.location).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+  const locations = [...new Set(items.map((item) => item.location).filter(Boolean))].sort((leftLocation, rightLocation) => leftLocation.localeCompare(rightLocation, 'zh-Hant'));
   select.innerHTML = `<option value="">全部地點</option>${locations.map((loc) => (
     `<option value="${esc(loc)}">${esc(loc)}</option>`
   )).join('')}`;
@@ -623,21 +623,21 @@ export function bindSelfService(handlers = {}) {
 function listAllAssetsForBackfill() {
   return listItems()
     .filter((item) => item.isActive !== false)
-    .sort((a, b) => {
-      const byName = String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hant');
+    .sort((leftAsset, rightAsset) => {
+      const byName = String(leftAsset.name || '').localeCompare(String(rightAsset.name || ''), 'zh-Hant');
       if (byName) return byName;
-      return String(a.propertyId || '').localeCompare(String(b.propertyId || ''), 'zh-Hant');
+      return String(leftAsset.propertyId || '').localeCompare(String(rightAsset.propertyId || ''), 'zh-Hant');
     });
 }
 
 function filteredBackfillItems() {
-  const q = String($('ssBackfillSearch')?.value || '').trim().toLowerCase();
+  const query = String($('ssBackfillSearch')?.value || '').trim().toLowerCase();
   return listAllAssetsForBackfill().filter((item) => {
-    if (!q) return true;
+    if (!query) return true;
     return [item.name, item.propertyId, item.location, item.department]
       .join(' ')
       .toLowerCase()
-      .includes(q);
+      .includes(query);
   });
 }
 

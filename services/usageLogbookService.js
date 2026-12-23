@@ -36,10 +36,10 @@ export function listLogbookRows({ rocYear, propertyId } = {}) {
       const returned = new Date(loan.returnedAt);
       return returned >= start && returned <= end;
     })
-    .sort((a, b) => {
-      const byAsset = String(a.propertyId).localeCompare(String(b.propertyId), 'zh-Hant');
+    .sort((leftLoan, rightLoan) => {
+      const byAsset = String(leftLoan.propertyId).localeCompare(String(rightLoan.propertyId), 'zh-Hant');
       if (byAsset) return byAsset;
-      return new Date(a.checkedOutAt) - new Date(b.checkedOutAt);
+      return new Date(leftLoan.checkedOutAt) - new Date(rightLoan.checkedOutAt);
     });
 }
 
@@ -81,7 +81,7 @@ export function logbookExportPreview(rocYear, propertyId = '') {
     assetOptions: listItems()
       .filter((item) => item.isActive !== false)
       .map((item) => ({ propertyId: item.propertyId, name: item.name }))
-      .sort((a, b) => String(a.propertyId).localeCompare(String(b.propertyId), 'zh-Hant'))
+      .sort((leftAsset, rightAsset) => String(leftAsset.propertyId).localeCompare(String(rightAsset.propertyId), 'zh-Hant'))
   };
 }
 

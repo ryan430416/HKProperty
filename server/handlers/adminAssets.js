@@ -9,8 +9,8 @@ export default async function handler(req, res) {
       const url = new URL(req.url, 'http://localhost');
       const page = Math.max(1, Number(url.searchParams.get('page') || 1));
       const perPage = Math.min(100, Math.max(1, Number(url.searchParams.get('perPage') || 50)));
-      const q = String(url.searchParams.get('q') || '').trim().replace(/"/g, '');
-      const filter = q ? `(property_id ~ "${q}" || name ~ "${q}")` : '';
+      const query = String(url.searchParams.get('q') || '').trim().replace(/"/g, '');
+      const filter = query ? `(property_id ~ "${query}" || name ~ "${query}")` : '';
       const list = await client.collection('hkp_assets').getList(page, perPage, {
         filter,
         sort: 'property_id'
